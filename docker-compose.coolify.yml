@@ -2,8 +2,8 @@
 # Deploy: Coolify → New Resource → Docker Compose → paste file ini
 # Semua service otomatis satu network internal.
 #
-# Ganti semua nilai SERVICE_* di Environment Variables Coolify,
-# JANGAN hardcode secret di file ini.
+# Secret yang perlu diisi di Coolify Environment Variables:
+#   POSTGRES_PASSWORD, EVOLUTION_API_KEY, WEBHOOK_SECRET
 
 services:
 
@@ -12,14 +12,14 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-wa}
+      POSTGRES_USER: wa
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB:-wa_ticketing}
+      POSTGRES_DB: wa_ticketing
       TZ: UTC
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-wa} -d ${POSTGRES_DB:-wa_ticketing}"]
+      test: ["CMD-SHELL", "pg_isready -U wa -d wa_ticketing"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -37,7 +37,7 @@ services:
       # Database
       DATABASE_ENABLED: "true"
       DATABASE_PROVIDER: postgresql
-      DATABASE_CONNECTION_URI: postgres://${POSTGRES_USER:-wa}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-wa_ticketing}?sslmode=disable
+      DATABASE_CONNECTION_URI: postgres://wa:${POSTGRES_PASSWORD}@postgres:5432/wa_ticketing?sslmode=disable
       DATABASE_CONNECTION_CLIENT_NAME: evolution
       DATABASE_SAVE_DATA_INSTANCE: "true"
       DATABASE_SAVE_DATA_NEW_MESSAGE: "true"
@@ -54,7 +54,7 @@ services:
     volumes:
       - evolution_instances:/evolution/instances
     ports:
-      - "${EVOLUTION_PORT:-8081}:8080"   # Diarahkan Cloudflare tunnel evo.domain.com
+      - "8081:8080"   # Diarahkan Cloudflare tunnel evo.domain.com
 
   # ─── wa-ticketing ─────────────────────────────────────────────────────────
   wati:
@@ -71,7 +71,7 @@ services:
       APP_TIMEZONE: Asia/Jakarta
       MEDIA_DIR: /data/media
       # Pakai nama service "postgres" sebagai hostname internal
-      DATABASE_URL: postgres://${POSTGRES_USER:-wa}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-wa_ticketing}?sslmode=disable
+      DATABASE_URL: postgres://wa:${POSTGRES_PASSWORD}@postgres:5432/wa_ticketing?sslmode=disable
       # Pakai nama service "evolution" sebagai hostname internal
       EVOLUTION_BASE_URL: http://evolution:8080
       EVOLUTION_API_KEY: ${EVOLUTION_API_KEY}
@@ -85,7 +85,7 @@ services:
     volumes:
       - media:/data/media
     ports:
-      - "${APP_PORT:-8080}:8080"   # Port ini yang diarahkan Cloudflare tunnel
+      - "8080:8080"   # Port ini yang diarahkan Cloudflare tunnel wa.domain.com
 
 volumes:
   pgdata:
