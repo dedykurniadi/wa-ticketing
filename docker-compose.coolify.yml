@@ -53,10 +53,8 @@ services:
       TZ: Asia/Jakarta
     volumes:
       - evolution_instances:/evolution/instances
-    # Port hanya expose internal; akses lewat wa-ticketing atau tunnel
-    # Uncomment baris di bawah jika perlu akses langsung Evolution dari luar:
-    # ports:
-    #   - "127.0.0.1:8081:8080"
+    ports:
+      - "${EVOLUTION_PORT:-8081}:8080"   # Diarahkan Cloudflare tunnel evo.domain.com
 
   # ─── wa-ticketing ─────────────────────────────────────────────────────────
   wati:
