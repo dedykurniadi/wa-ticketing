@@ -47,6 +47,11 @@ services:
       # Auth
       AUTHENTICATION_API_KEY: ${EVOLUTION_API_KEY}
       AUTHENTICATION_EXPOSE_IN_FETCH_INSTANCES: "true"
+      # Cache (matikan Redis karena tidak pakai Redis container, gunakan Local Cache)
+      CACHE_REDIS_ENABLED: "false"
+      REDIS_ENABLED: "false"
+      CACHE_LOCAL_ENABLED: "true"
+      CACHE_LOCAL_TTL: "86400"
       # Webhook global dimatikan — webhook dikonfigurasi per instance
       WEBHOOK_GLOBAL_ENABLED: "false"
       DEL_INSTANCE: "false"
