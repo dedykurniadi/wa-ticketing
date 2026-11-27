@@ -418,7 +418,10 @@ func (s *Store) attachTicketsFiltered(ctx context.Context, msgs []model.Message,
 	if err := s.attachMentions(ctx, msgs); err != nil {
 		return err
 	}
-	return s.attachReplies(ctx, msgs)
+	if err := s.attachReplies(ctx, msgs); err != nil {
+		return err
+	}
+	return s.attachReactions(ctx, msgs)
 }
 
 // DeleteTicket menghapus tiket beserta relasi cascade-nya (pesan tertaut, riwayat, kolaborator,

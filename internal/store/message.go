@@ -92,6 +92,21 @@ func (s *Store) save(ctx context.Context, m gateway.Message, agentID *int64) (mo
 		}
 		return out, nil
 	}
+	if m.Reaction != nil {
+		if err := upsertAliases(ctx, tx, m.Aliases); err != nil {
+			return out, err
+		}
+		tid, changed, err := applyReactionTx(ctx, tx, out.ChatID, m.Reaction, m.SentAt)
+		if err != nil {
+			return out, err
+		}
+		out.ID = tid
+		out.Reaction = changed
+		if err := tx.Commit(ctx); err != nil {
+			return out, fmt.Errorf("commit reaction: %w", err)
+		}
+		return out, nil
+	}
 
 	waStatus := m.WAStatus
 	if agentID != nil && waStatus < 1 {
@@ -380,4 +395,106 @@ func (s *Store) ApplyPendingSecretEdits(ctx context.Context) (applied, removed i
 		}
 	}
 	return applied, removed, nil
+}
+
+func applyReactionTx(ctx context.Context, tx pgx.Tx, chatID int64, r *gateway.MessageReaction, at time.Time) (targetID int64, changed bool, err error) {
+	if r == nil || r.TargetWAID == "" {
+		return 0, false, nil
+	}
+	err = tx.QueryRow(ctx, `SELECT id FROM messages WHERE chat_id = $1 AND wa_message_id = $2`, chatID, r.TargetWAID).Scan(&targetID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, fmt.Errorf("cari target reaksi: %w", err)
+	}
+	sender := r.SenderJID
+	if r.FromMe || sender == "" {
+		sender = "me"
+	}
+	if err := setMessageReactionTx(ctx, tx, targetID, sender, r.Emoji, at); err != nil {
+		return 0, false, err
+	}
+	return targetID, true, nil
+}
+
+func setMessageReactionTx(ctx context.Context, tx pgx.Tx, messageID int64, senderJID, emoji string, at time.Time) error {
+	if at.IsZero() {
+		at = time.Now().UTC()
+	}
+	if emoji == "" {
+		_, err := tx.Exec(ctx, `DELETE FROM message_reactions WHERE message_id = $1 AND sender_jid = $2`, messageID, senderJID)
+		if err != nil {
+			return fmt.Errorf("hapus reaksi: %w", err)
+		}
+		return nil
+	}
+	_, err := tx.Exec(ctx, `
+		INSERT INTO message_reactions (message_id, sender_jid, emoji, updated_at)
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (message_id, sender_jid) DO UPDATE SET
+			emoji = EXCLUDED.emoji,
+			updated_at = EXCLUDED.updated_at`,
+		messageID, senderJID, emoji, at)
+	if err != nil {
+		return fmt.Errorf("simpan reaksi: %w", err)
+	}
+	return nil
+}
+
+// SetMessageReaction menyimpan atau menghapus (jika emoji=="") reaksi emoji pada pesan.
+func (s *Store) SetMessageReaction(ctx context.Context, messageID int64, senderJID, emoji string) error {
+	if senderJID == "" {
+		senderJID = "me"
+	}
+	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM messages WHERE id = $1)`, messageID).Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
+		return model.ErrNotFound
+	}
+	if err := setMessageReactionTx(ctx, tx, messageID, senderJID, emoji, time.Now().UTC()); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// EditOutgoingMessage memperbarui isi teks pesan keluar yang sudah diedit ke WhatsApp.
+func (s *Store) EditOutgoingMessage(ctx context.Context, messageID int64, newBody string, mentioned []string) error {
+	tag, err := s.Pool.Exec(ctx, `
+		UPDATE messages
+		SET body           = $2,
+		    mentioned_jids = CASE WHEN cardinality($3::text[]) > 0 THEN $3 ELSE mentioned_jids END,
+		    edited_at      = now()
+		WHERE id = $1 AND deleted_at IS NULL`,
+		messageID, newBody, nonNilStrings(mentioned),
+	)
+	if err != nil {
+		return fmt.Errorf("edit pesan: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return model.ErrNotFound
+	}
+	return nil
+}
+
+// MarkMessageDeletedByID menandai pesan sebagai terhapus berdasarkan ID lokal database.
+func (s *Store) MarkMessageDeletedByID(ctx context.Context, messageID int64) error {
+	tag, err := s.Pool.Exec(ctx, `
+		UPDATE messages
+		SET deleted_at = COALESCE(deleted_at, now())
+		WHERE id = $1`, messageID)
+	if err != nil {
+		return fmt.Errorf("tandai pesan dihapus: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return model.ErrNotFound
+	}
+	return nil
 }

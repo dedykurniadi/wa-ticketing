@@ -161,6 +161,9 @@ button.link { background: none; border: 0; color: var(--accent-dark); padding: 6
 .rows li:last-child .row-body { border-bottom: 0; }
 .row-top { display: flex; align-items: center; gap: 6px; }
 .ci-name { flex: 1; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ci-flag { display: inline-flex; align-items: center; color: var(--muted); flex: none; }
+.ci-flag svg { width: 15px; height: 15px; }
+.ci-unread.muted { background: var(--muted); }
 .ci-time { color: var(--muted); font-size: 12px; flex: none; }
 .ci-prev { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
 .empty-row { color: var(--muted); padding: 20px; cursor: default !important; justify-content: center; }
@@ -491,13 +494,84 @@ dialog::backdrop { background: rgba(0, 0, 0, .5); }
 :root[data-theme="dark"] .msg.has-ticket { box-shadow: inset 0 0 0 1.5px #21c063, var(--shadow); }
 :root[data-theme="dark"] .msg.end-msg { box-shadow: inset 0 0 0 1.5px #b38600, var(--shadow); }
 :root[data-theme="dark"] .tk-chip.end { background: #4a3b00; color: #ffd75e; }
-.msg-act {
-  position: absolute; top: 2px; right: 2px; width: 26px; height: 26px; border-radius: 50%; border: 0; padding: 4px; opacity: 0;
-  background: color-mix(in srgb, var(--panel) 85%, transparent); color: var(--muted); box-shadow: var(--shadow); z-index: 1;
+.msg-actions {
+  position: absolute; top: 2px; right: 2px; display: flex; gap: 3px; opacity: 0; z-index: 2; transition: opacity .12s;
 }
-.msg-act svg { width: 100%; height: 100%; }
-.msg:hover .msg-act, .msg-act:focus-visible { opacity: 1; }
-@media (hover: none) { .msg-act { opacity: .75; } }
+.msg-act, .msg-menu-btn {
+  width: 26px; height: 26px; border-radius: 50%; border: 0; padding: 4px;
+  background: color-mix(in srgb, var(--panel) 88%, transparent); color: var(--muted); box-shadow: var(--shadow);
+}
+.msg-act svg, .msg-menu-btn svg { width: 100%; height: 100%; }
+.msg:hover .msg-actions, .msg-actions:focus-within { opacity: 1; }
+@media (hover: none) { .msg-actions { opacity: .82; } }
+
+.reply-bar {
+  display: flex; align-items: center; gap: 10px; padding: 8px 14px;
+  background: var(--panel-head); border-top: 1px solid var(--line);
+}
+.reply-bar-body {
+  flex: 1; min-width: 0; padding: 5px 10px; border-radius: 6px;
+  border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.reply-bar-who { font-size: 12.5px; font-weight: 600; color: var(--chip-on-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reply-bar-text { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.mention-pop {
+  position: relative; max-height: 220px; overflow-y: auto; margin: 0 12px 4px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .16); z-index: 6;
+}
+.mention-pop[hidden] { display: none; }
+.mention-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: transparent;
+  color: var(--text); padding: 8px 12px; text-align: left; font-size: 13.5px;
+}
+.mention-item:hover, .mention-item.on { background: var(--hover); }
+.mention-item .m-sub { font-size: 12px; color: var(--muted); margin-left: auto; }
+
+.rx-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 2px;
+  padding: 2px 4px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--line);
+}
+.rx-bar button {
+  width: 32px; height: 32px; padding: 0; border-radius: 50%; display: grid; place-items: center;
+  font-size: 18px; line-height: 1; justify-content: center;
+}
+.rx-bar button.on { background: var(--chip-on); }
+.msg-menu .danger-item { color: var(--err); }
+.msg-menu .danger-item svg { color: var(--err); }
+
+.msg-reactions {
+  display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px;
+}
+.rx-pill {
+  display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--text); border-radius: 999px;
+  padding: 1px 7px; font-size: 12.5px; line-height: 1.4;
+}
+.rx-pill.mine {
+  border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+}
+.rx-pill .rx-cnt { font-size: 11px; color: var(--muted); font-weight: 500; }
+
+dialog#fwd-dlg form, dialog#edit-dlg form { display: grid; gap: 10px; }
+dialog#fwd-dlg h3, dialog#edit-dlg h3 { margin: 0; font-weight: 500; }
+#fwd-search, #edit-text {
+  width: 100%; background: var(--input); color: var(--text); border: 1px solid var(--line);
+  border-radius: 8px; padding: 8px 10px; outline: none;
+}
+.fwd-list {
+  list-style: none; margin: 0; padding: 0; max-height: 280px; overflow-y: auto;
+  border: 1px solid var(--line); border-radius: 8px;
+}
+.fwd-list li label {
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px; cursor: pointer;
+}
+.fwd-list li label:hover { background: var(--hover); }
+.fwd-list input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent); flex: none; }
+.fwd-meta { flex: 1; min-width: 0; }
+.fwd-name { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fwd-sub { font-size: 11.5px; color: var(--muted); }
 #tdlg form { display: grid; gap: 10px; }
 #tdlg h3 { margin: 0; font-weight: 500; }
 #tdlg label { display: grid; gap: 4px; color: var(--muted); font-size: 13px; }
@@ -618,7 +692,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .5); }
 dialog#edlg, dialog#tdlg { width: min(520px, 92vw); }
 .role-noc #nav-rail button:not([data-tab=tickets]), .role-noc .chips, .role-noc #chat-list, .role-noc #contact-list, .role-noc #sync, .role-noc #ticket-mine,
 .role-noc #composer, .role-noc #attach-bar, .role-noc #select-btn, .role-noc #select-bar, .role-noc #filter-btn,
-.role-noc #analyze, .role-noc #export, .role-noc #svc-bar, .role-noc .msg-act { display: none !important; }
+.role-noc #analyze, .role-noc #export, .role-noc #svc-bar, .role-noc .msg-actions { display: none !important; }
 .send-disabled #composer, .send-disabled #attach-bar, .send-disabled #drop { display: none !important; }
 @media (max-width: 760px) { #info.full { z-index: 4; } }
 
@@ -702,6 +776,7 @@ dialog#cdlg { width: min(580px, 94vw); }
 
 .ticket-filters-sub { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
 .ci-unread { flex: none; margin-left: 0; }
+.ci-unread.dot-only { width: 11px; height: 11px; min-width: 11px; padding: 0; border-radius: 50%; }
 
 .scroll-bottom {
   position: absolute; right: 20px; bottom: 72px; z-index: 3; width: 42px; height: 42px; border-radius: 50%;
@@ -720,7 +795,7 @@ dialog#cdlg { width: min(580px, 94vw); }
 .attach-status { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
 
 #chat.select-mode .row-msg { cursor: pointer; }
-#chat.select-mode .msg-act { display: none; }
+#chat.select-mode .msg-actions { display: none; }
 .msg-check {
   width: 18px; height: 18px; accent-color: var(--accent); flex: none; align-self: center; margin: 0 4px 0 0; cursor: pointer;
 }

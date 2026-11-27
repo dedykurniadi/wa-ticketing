@@ -28,7 +28,9 @@ type Store interface {
 	AgentBySession(ctx context.Context, tokenHash string) (*model.Agent, error)
 	DeleteSession(ctx context.Context, tokenHash string) error
 
-	ListChats(ctx context.Context, agentID int64, q, chatType string, limit int) ([]model.ChatSummary, error)
+	ListChats(ctx context.Context, agentID int64, q, chatType string, archived, unreadOnly bool, limit int) ([]model.ChatSummary, error)
+	UpdateChatFlags(ctx context.Context, chatID int64, p model.ChatFlagsPatch) (*model.ChatFlags, error)
+	MarkChatUnread(ctx context.Context, chatID int64) error
 	GetChat(ctx context.Context, id int64) (*model.Chat, error)
 	GetChatDetail(ctx context.Context, id int64) (*model.ChatDetail, error)
 	ListGroupMembers(ctx context.Context, chatID int64, q string, limit, offset int) ([]model.GroupMember, error)
@@ -52,6 +54,9 @@ type Store interface {
 	MarkWAReadDone(ctx context.Context, chatID, maxMsgID int64) error
 
 	GetMessage(ctx context.Context, id int64) (*model.Message, error)
+	SetMessageReaction(ctx context.Context, messageID int64, senderJID, emoji string) error
+	EditOutgoingMessage(ctx context.Context, messageID int64, newBody string, mentioned []string) error
+	MarkMessageDeletedByID(ctx context.Context, messageID int64) error
 	GetMedia(ctx context.Context, id int64) (*model.MediaInfo, error)
 	MediaInEscalatedTicket(ctx context.Context, mediaID int64) (bool, error)
 	AttachMedia(ctx context.Context, messageID int64, kind, mime, fileName string, size int64, sha, path string) (int64, error)
@@ -148,6 +153,8 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	hd := func(h authedHandler) http.HandlerFunc { return s.authed(s.onlyRoles(h, model.RoleCS, model.RoleAdmin)) }
 	mux.HandleFunc("GET /api/chats", hd(s.handleChats))
 	mux.HandleFunc("POST /api/chats/{id}/read", hd(s.handleChatRead))
+	mux.HandleFunc("POST /api/chats/{id}/unread", hd(s.handleChatUnread))
+	mux.HandleFunc("PATCH /api/chats/{id}/flags", hd(s.handleChatFlags))
 	mux.HandleFunc("GET /api/settings", hd(s.handleGetSettings))
 	mux.HandleFunc("PUT /api/settings", s.authed(s.onlyRoles(s.handlePutSettings, model.RoleAdmin)))
 	mux.HandleFunc("GET /api/chats/{id}", hd(s.handleChatDetail))
@@ -167,6 +174,10 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/chats/{id}/export", hd(s.handleExport))
 	mux.HandleFunc("POST /api/chats/{id}/send", hd(s.handleSend))
 	mux.HandleFunc("POST /api/chats/{id}/send-media", hd(s.handleSendMedia))
+	mux.HandleFunc("POST /api/messages/{id}/react", hd(s.handleMessageReact))
+	mux.HandleFunc("POST /api/messages/{id}/edit", hd(s.handleMessageEdit))
+	mux.HandleFunc("POST /api/messages/{id}/delete", hd(s.handleMessageDelete))
+	mux.HandleFunc("POST /api/messages/{id}/forward", hd(s.handleMessageForward))
 	mux.HandleFunc("GET /api/agents", hd(s.handleAgents))
 	mux.HandleFunc("POST /api/tickets", hd(s.handleTicketCreate))
 	mux.HandleFunc("PATCH /api/tickets/{id}", hd(s.handleTicketUpdate))
@@ -490,7 +501,9 @@ func (s *Server) handleChats(w http.ResponseWriter, r *http.Request, a *model.Ag
 	if ct != "personal" && ct != "group" {
 		ct = ""
 	}
-	chats, err := s.Store.ListChats(r.Context(), a.ID, r.URL.Query().Get("q"), ct, intParam(r, "limit", 200, 1, 500))
+	archived := r.URL.Query().Get("archived") == "1"
+	unreadOnly := r.URL.Query().Get("unread") == "1"
+	chats, err := s.Store.ListChats(r.Context(), a.ID, r.URL.Query().Get("q"), ct, archived, unreadOnly, intParam(r, "limit", 200, 1, 500))
 	if err != nil {
 		s.log().Error("daftar chat gagal", "err", err)
 		writeErr(w, http.StatusInternalServerError, "kesalahan server")
@@ -500,6 +513,33 @@ func (s *Server) handleChats(w http.ResponseWriter, r *http.Request, a *model.Ag
 		chats = []model.ChatSummary{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"chats": chats})
+}
+
+func (s *Server) handleChatFlags(w http.ResponseWriter, r *http.Request, _ *model.Agent) {
+	id, ok := s.chatID(w, r)
+	if !ok {
+		return
+	}
+	var patch model.ChatFlagsPatch
+	if !readJSON(w, r, &patch) {
+		return
+	}
+	if patch.Pinned == nil && patch.Archived == nil && patch.Muted == nil {
+		writeErr(w, http.StatusBadRequest, "pilih minimal satu opsi (pinned, archived, muted)")
+		return
+	}
+	res, err := s.Store.UpdateChatFlags(r.Context(), id, patch)
+	if err != nil {
+		if errors.Is(err, model.ErrNotFound) {
+			writeErr(w, http.StatusNotFound, "chat tidak ditemukan")
+			return
+		}
+		s.log().Error("ubah penanda chat gagal", "chat", id, "err", err)
+		writeErr(w, http.StatusInternalServerError, "kesalahan server")
+		return
+	}
+	s.Hub.Publish(realtime.Event{Type: "chats", ChatID: id})
+	writeJSON(w, http.StatusOK, res)
 }
 
 func (s *Server) handleChatMembers(w http.ResponseWriter, r *http.Request, _ *model.Agent) {
@@ -725,7 +765,9 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request, a *model.Age
 		return
 	}
 	var in struct {
-		Text string `json:"text"`
+		Text      string   `json:"text"`
+		ReplyToID int64    `json:"reply_to_id"`
+		Mentioned []string `json:"mentioned"`
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -750,7 +792,22 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request, a *model.Age
 		return
 	}
 
-	waID, err := s.Gateway.SendText(r.Context(), chat.JID, text)
+	mentioned := parseMentionedJIDs(in.Mentioned)
+	quotedKey, quotedText, replyRef, rerr := s.resolveReplyTo(r.Context(), chat, in.ReplyToID)
+	if rerr != nil {
+		writeErr(w, http.StatusBadRequest, "pesan yang dibalas tidak valid")
+		return
+	}
+
+	var opts []gateway.SendOptions
+	if quotedKey != nil || len(mentioned) > 0 {
+		opts = append(opts, gateway.SendOptions{
+			Quoted:     quotedKey,
+			QuotedText: quotedText,
+			Mentioned:  mentioned,
+		})
+	}
+	waID, err := s.Gateway.SendText(r.Context(), chat.JID, text, opts...)
 	if err != nil {
 		s.log().Error("kirim pesan gagal", "chat", id, "agent", a.Username, "err", err)
 		writeErr(w, http.StatusBadGateway, "gagal mengirim lewat WhatsApp: "+err.Error())
@@ -767,14 +824,16 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request, a *model.Age
 		chatType = gateway.ChatGroup
 	}
 	sv, err := s.Store.SaveOutgoing(r.Context(), gateway.Message{
-		ChatJID:     chat.JID,
-		ChatType:    chatType,
-		WAMessageID: waID,
-		FromMe:      true,
-		Type:        "text",
-		Body:        text,
-		SentAt:      time.Now().UTC(),
-		Raw:         json.RawMessage(`{"source":"app"}`),
+		ChatJID:       chat.JID,
+		ChatType:      chatType,
+		WAMessageID:   waID,
+		FromMe:        true,
+		Type:          "text",
+		Body:          text,
+		MentionedJIDs: mentioned,
+		Reply:         replyRef,
+		SentAt:        time.Now().UTC(),
+		Raw:           json.RawMessage(`{"source":"app"}`),
 	}, a.ID)
 	if err != nil {
 		s.log().Error("simpan pesan keluar gagal", "chat", id, "err", err)

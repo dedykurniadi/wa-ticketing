@@ -102,6 +102,7 @@ func run(log *slog.Logger) error {
 	namer := &api.GroupNamer{
 		Gateway: gw,
 		Store:   st,
+		Context: ctx,
 		OnNamed: func() { hub.Publish(realtime.Event{Type: "chats"}) },
 		Log:     log,
 	}
@@ -124,6 +125,7 @@ func run(log *slog.Logger) error {
 	syncer := &api.Syncer{
 		Gateway:    gw,
 		Store:      st,
+		Context:    ctx,
 		FetchImage: imgFetcher.Image,
 		OnDone:     func() { hub.Publish(realtime.Event{Type: "chats"}) },
 		Log:        log,
@@ -131,7 +133,7 @@ func run(log *slog.Logger) error {
 	go syncer.Loop(ctx, 6*time.Hour)
 
 	onSaved := func(sv model.SavedMessage) {
-		if sv.Edited || sv.Deleted {
+		if sv.Edited || sv.Deleted || sv.Reaction {
 			hub.Publish(realtime.Event{Type: "updated", ChatID: sv.ChatID, MessageID: sv.ID})
 			return
 		}
@@ -199,15 +201,20 @@ func run(log *slog.Logger) error {
 
 	select {
 	case <-ctx.Done():
+		stop() // pulihkan handler sinyal default agar Ctrl+C kedua langsung mematikan proses jika masih menunggu
 		log.Info("shutdown diminta")
 	case err := <-errCh:
 		return err
 	}
 
 	hub.Close()
-	shutCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	shutCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	return srv.Shutdown(shutCtx)
+	if err := srv.Shutdown(shutCtx); err != nil {
+		_ = srv.Close()
+		return err
+	}
+	return nil
 }
 
 func agentAdd(ctx context.Context, st *store.Store, args []string) error {

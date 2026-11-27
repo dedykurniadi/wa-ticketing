@@ -82,7 +82,26 @@ type ChatSummary struct {
 	LastFromMe    bool         `json:"last_from_me"`
 	Unread        int          `json:"unread"`
 	WAUnread      int          `json:"wa_unread"`
+	MarkedUnread  bool         `json:"marked_unread"`
+	PinnedAt      *time.Time   `json:"pinned_at,omitempty"`
+	IsArchived    bool         `json:"is_archived"`
+	IsMuted       bool         `json:"is_muted"`
 	Services      []ServiceRef `json:"services"`
+}
+
+// ChatFlagsPatch mengubah status sematkan (pin), arsip, atau bisukan pada sebuah chat.
+type ChatFlagsPatch struct {
+	Pinned   *bool `json:"pinned"`
+	Archived *bool `json:"archived"`
+	Muted    *bool `json:"muted"`
+}
+
+// ChatFlags adalah status pin, arsip, dan bisukan terkini milik satu chat.
+type ChatFlags struct {
+	ID         int64      `json:"id"`
+	PinnedAt   *time.Time `json:"pinned_at,omitempty"`
+	IsArchived bool       `json:"is_archived"`
+	IsMuted    bool       `json:"is_muted"`
 }
 
 // ReplyInfo menyimpan metadata dan pratinjau pesan yang dibalas.
@@ -94,6 +113,13 @@ type ReplyInfo struct {
 	Type      string            `json:"type"`
 	Body      string            `json:"body"`
 	Mentions  map[string]string `json:"mentions,omitempty"`
+}
+
+// ReactionCount adalah agregasi reaksi emoji pada sebuah pesan.
+type ReactionCount struct {
+	Emoji string `json:"emoji"`
+	Count int    `json:"count"`
+	Mine  bool   `json:"mine,omitempty"`
 }
 
 type Message struct {
@@ -115,9 +141,10 @@ type Message struct {
 	AgentID     *int64      `json:"agent_id"`
 	AgentName   string      `json:"agent_name"`
 	Media       *MediaRef   `json:"media"` // nil jika bukan pesan bermedia
-	WAStatus    int         `json:"wa_status"` // 0=unknown/pending, 1=sent, 2=delivered, 3=read, 4=played
-	Tickets     []TicketRef `json:"tickets"`
-	EndTickets  []TicketRef `json:"end_tickets,omitempty"`
+	WAStatus    int             `json:"wa_status"` // 0=unknown/pending, 1=sent, 2=delivered, 3=read, 4=played
+	Tickets     []TicketRef     `json:"tickets"`
+	EndTickets  []TicketRef     `json:"end_tickets,omitempty"`
+	Reactions   []ReactionCount `json:"reactions,omitempty"`
 }
 
 // MessageHit adalah hasil pencarian pesan global beserta ringkasan chat induknya.
@@ -186,6 +213,7 @@ type SavedMessage struct {
 	Inserted bool // false = pesan sudah ada (duplikat)
 	Edited   bool // true = pesan target diperbarui oleh pesan edit
 	Deleted  bool // true = pesan target ditandai dihapus di WhatsApp
+	Reaction bool // true = reaksi emoji pada pesan target diperbarui
 	ChatJID  string
 	ChatType string
 	ChatName string // kosong jika nama chat belum diketahui

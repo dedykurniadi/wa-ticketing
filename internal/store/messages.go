@@ -421,3 +421,37 @@ func (s *Store) attachReplies(ctx context.Context, msgs []model.Message) error {
 	}
 	return nil
 }
+
+// attachReactions mengisi Message.Reactions untuk sekumpulan pesan (satu query agregasi).
+func (s *Store) attachReactions(ctx context.Context, msgs []model.Message) error {
+	if len(msgs) == 0 {
+		return nil
+	}
+	ids := make([]int64, len(msgs))
+	idx := make(map[int64][]int, len(msgs))
+	for i := range msgs {
+		ids[i] = msgs[i].ID
+		idx[msgs[i].ID] = append(idx[msgs[i].ID], i)
+	}
+	rows, err := s.Pool.Query(ctx, `
+		SELECT message_id, emoji, count(*)::int, bool_or(sender_jid = 'me')
+		FROM message_reactions
+		WHERE message_id = ANY($1)
+		GROUP BY message_id, emoji
+		ORDER BY message_id, min(updated_at), emoji`, ids)
+	if err != nil {
+		return fmt.Errorf("reaksi pada pesan: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var mid int64
+		var rc model.ReactionCount
+		if err := rows.Scan(&mid, &rc.Emoji, &rc.Count, &rc.Mine); err != nil {
+			return err
+		}
+		for _, i := range idx[mid] {
+			msgs[i].Reactions = append(msgs[i].Reactions, rc)
+		}
+	}
+	return rows.Err()
+}

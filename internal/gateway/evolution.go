@@ -444,6 +444,20 @@ func parseUpsert(raw json.RawMessage) (Message, bool, error) {
 			Raw:              append(json.RawMessage(nil), raw...),
 		}, true, nil
 	}
+	if rx, skipRx := extractReaction(d); skipRx {
+		return Message{}, false, nil
+	} else if rx != nil {
+		return Message{
+			ChatJID:     chatJID,
+			ChatType:    chatType,
+			WAMessageID: d.Key.ID,
+			FromMe:      d.Key.FromMe,
+			Reaction:    rx,
+			Aliases:     extractAliases([2]string{d.Key.RemoteJID, d.Key.RemoteJIDAlt}, [2]string{d.Key.Participant, d.Key.ParticipantAlt}),
+			SentAt:      toTime(int64(d.MessageTimestamp)),
+			Raw:         append(json.RawMessage(nil), raw...),
+		}, true, nil
+	}
 	if skip {
 		return Message{}, false, nil
 	}
@@ -830,11 +844,35 @@ func extractWAIDParam(paramsUpper string) string {
 
 // ---- Mengirim pesan ----
 
-func (e *Evolution) SendText(ctx context.Context, chatJID, text string) (string, error) {
+func quotedPayload(q MessageKey, preview string) map[string]any {
+	out := map[string]any{
+		"key": map[string]any{
+			"id":        q.WAMessageID,
+			"remoteJid": q.ChatJID,
+			"fromMe":    q.FromMe,
+		},
+	}
+	if preview != "" {
+		out["message"] = map[string]any{"conversation": preview}
+	}
+	return out
+}
+
+func (e *Evolution) SendText(ctx context.Context, chatJID, text string, opts ...SendOptions) (string, error) {
 	if e.baseURL == "" || e.instance == "" {
 		return "", errors.New("evolution belum dikonfigurasi (EVOLUTION_BASE_URL / EVOLUTION_INSTANCE)")
 	}
-	payload, err := json.Marshal(map[string]any{"number": chatJID, "text": text})
+	body := map[string]any{"number": chatJID, "text": text}
+	if len(opts) > 0 {
+		o := opts[0]
+		if len(o.Mentioned) > 0 {
+			body["mentioned"] = o.Mentioned
+		}
+		if o.Quoted != nil && o.Quoted.WAMessageID != "" {
+			body["quoted"] = quotedPayload(*o.Quoted, o.QuotedText)
+		}
+	}
+	payload, err := json.Marshal(body)
 	if err != nil {
 		return "", err
 	}

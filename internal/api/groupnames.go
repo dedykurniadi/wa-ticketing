@@ -20,7 +20,8 @@ type NameStore interface {
 type GroupNamer struct {
 	Gateway gateway.Gateway
 	Store   NameStore
-	OnNamed func() // dipanggil setelah nama tersimpan (mis. untuk menyegarkan UI); boleh nil
+	Context context.Context // konteks siklus hidup server; opsional (default context.Background)
+	OnNamed func()          // dipanggil setelah nama tersimpan (mis. untuk menyegarkan UI); boleh nil
 	Log     *slog.Logger
 
 	mu   sync.Mutex
@@ -51,7 +52,14 @@ func (g *GroupNamer) Request(chatID int64, jid string) {
 	g.mu.Unlock()
 
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		base := g.Context
+		if base == nil {
+			base = context.Background()
+		}
+		if base.Err() != nil {
+			return
+		}
+		ctx, cancel := context.WithTimeout(base, 15*time.Second)
 		defer cancel()
 		g.fetch(ctx, chatID, jid)
 	}()

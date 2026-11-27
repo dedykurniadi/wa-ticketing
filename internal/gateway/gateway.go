@@ -60,6 +60,7 @@ type Message struct {
 	Reply            *ReplyRef
 	Edit             *MessageEdit
 	DeleteTargetWAID string
+	Reaction         *MessageReaction
 	WAStatus         int    // 0=unknown/pending, 1=sent, 2=delivered, 3=read, 4=played
 	SentAt        time.Time
 	Raw           json.RawMessage // payload asli, untuk analisa/penyempurnaan parser
@@ -71,6 +72,14 @@ type MessageStatusUpdate struct {
 	WAMessageID string
 	FromMe      bool
 	Status      int // 0=unknown/pending, 1=sent, 2=delivered, 3=read, 4=played
+}
+
+// MessageReaction merepresentasikan event reaksi emoji WhatsApp terhadap satu pesan.
+type MessageReaction struct {
+	TargetWAID string
+	SenderJID  string
+	Emoji      string
+	FromMe     bool
 }
 
 // Participant adalah anggota grup. JID memakai nomor telepon (@s.whatsapp.net)
@@ -116,13 +125,23 @@ func PhoneFromJID(jid string) string {
 	return n
 }
 
+// SendOptions mengatur pesan yang dibalas (quote) dan daftar JID yang di-mention.
+type SendOptions struct {
+	Quoted     *MessageKey
+	QuotedText string
+	Mentioned  []string
+}
+
 // MediaUpload adalah lampiran yang dikirim. Kind: image | video | audio | document.
 type MediaUpload struct {
-	Kind     string
-	Mime     string
-	FileName string
-	Caption  string
-	Data     []byte
+	Kind       string
+	Mime       string
+	FileName   string
+	Caption    string
+	Data       []byte
+	Quoted     *MessageKey
+	QuotedText string
+	Mentioned  []string
 }
 
 // MessageKey mengidentifikasi satu pesan di gateway.
@@ -161,7 +180,16 @@ type Gateway interface {
 	ParseWebhook(body []byte) (*Event, error)
 
 	// SendText mengirim teks ke chat (JID) dan mengembalikan ID pesan WhatsApp.
-	SendText(ctx context.Context, chatJID, text string) (string, error)
+	SendText(ctx context.Context, chatJID, text string, opts ...SendOptions) (string, error)
+
+	// SendReaction mengirim (atau menghapus jika emoji="") reaksi pada satu pesan.
+	SendReaction(ctx context.Context, key MessageKey, emoji string) error
+
+	// EditMessage mengubah teks pesan keluar yang sudah dikirim sebelumnya.
+	EditMessage(ctx context.Context, key MessageKey, newText string) error
+
+	// DeleteMessage menghapus pesan untuk semua peserta (Delete for Everyone).
+	DeleteMessage(ctx context.Context, key MessageKey, participant string) error
 
 	// GroupName mengambil nama (subject) grup dari gateway.
 	GroupName(ctx context.Context, groupJID string) (string, error)

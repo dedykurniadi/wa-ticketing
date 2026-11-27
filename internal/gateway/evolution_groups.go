@@ -409,3 +409,59 @@ func (e *Evolution) MarkRead(ctx context.Context, keys []MessageKey) error {
 	path := "/chat/markMessageAsRead/" + url.PathEscape(e.instance)
 	return e.call(ctx, http.MethodPost, path, map[string]any{"readMessages": items}, nil)
 }
+
+// SendReaction mengirim reaksi emoji pada pesan tertentu ke Evolution API.
+// Untuk menghapus reaksi sebelumnya, kirim emoji kosong "".
+func (e *Evolution) SendReaction(ctx context.Context, key MessageKey, emoji string) error {
+	if key.ChatJID == "" || key.WAMessageID == "" {
+		return errors.New("chat jid dan message id wajib diisi")
+	}
+	path := "/message/sendReaction/" + url.PathEscape(e.instance)
+	body := map[string]any{
+		"key": map[string]any{
+			"remoteJid": key.ChatJID,
+			"fromMe":    key.FromMe,
+			"id":        key.WAMessageID,
+		},
+		"reaction": emoji,
+	}
+	return e.call(ctx, http.MethodPost, path, body, nil)
+}
+
+// EditMessage mengubah teks pesan yang pernah kita kirim via Evolution API.
+func (e *Evolution) EditMessage(ctx context.Context, key MessageKey, newText string) error {
+	if key.ChatJID == "" || key.WAMessageID == "" {
+		return errors.New("chat jid dan message id wajib diisi")
+	}
+	if strings.TrimSpace(newText) == "" {
+		return errors.New("teks baru wajib diisi")
+	}
+	path := "/chat/updateMessage/" + url.PathEscape(e.instance)
+	body := map[string]any{
+		"number": key.ChatJID,
+		"key": map[string]any{
+			"remoteJid": key.ChatJID,
+			"fromMe":    key.FromMe,
+			"id":        key.WAMessageID,
+		},
+		"text": newText,
+	}
+	return e.call(ctx, http.MethodPost, path, body, nil)
+}
+
+// DeleteMessage menghapus pesan untuk semua orang melalui Evolution API.
+func (e *Evolution) DeleteMessage(ctx context.Context, key MessageKey, participant string) error {
+	if key.ChatJID == "" || key.WAMessageID == "" {
+		return errors.New("chat jid dan message id wajib diisi")
+	}
+	path := "/chat/deleteMessageForEveryone/" + url.PathEscape(e.instance)
+	body := map[string]any{
+		"id":        key.WAMessageID,
+		"remoteJid": key.ChatJID,
+		"fromMe":    key.FromMe,
+	}
+	if participant != "" {
+		body["participant"] = participant
+	}
+	return e.call(ctx, http.MethodDelete, path, body, nil)
+}

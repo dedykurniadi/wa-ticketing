@@ -162,6 +162,44 @@ func extractRevoke(d upsertData) (targetWAID string, isRevoke bool) {
 	return pm.Key.ID, true
 }
 
+type rawReactionMessage struct {
+	Key struct {
+		ID        string `json:"id"`
+		RemoteJID string `json:"remoteJid"`
+		FromMe    bool   `json:"fromMe"`
+	} `json:"key"`
+	Text string `json:"text"`
+}
+
+// extractReaction mendeteksi event reactionMessage dari WhatsApp.
+func extractReaction(d upsertData) (rx *MessageReaction, skip bool) {
+	if len(d.Message) == 0 {
+		return nil, false
+	}
+	msg := unwrap(d.Message)
+	rawRx, ok := msg["reactionMessage"]
+	if !ok {
+		return nil, false
+	}
+	var rm rawReactionMessage
+	if json.Unmarshal(rawRx, &rm) != nil || rm.Key.ID == "" {
+		return nil, true
+	}
+	sender := "me"
+	if !d.Key.FromMe {
+		sender = preferPhoneJID(d.Key.Participant, d.Key.ParticipantAlt)
+		if sender == "" {
+			sender = preferPhoneJID(d.Key.RemoteJID, d.Key.RemoteJIDAlt)
+		}
+	}
+	return &MessageReaction{
+		TargetWAID: rm.Key.ID,
+		SenderJID:  sender,
+		Emoji:      strings.TrimSpace(rm.Text),
+		FromMe:     d.Key.FromMe,
+	}, false
+}
+
 // extractEdit mendeteksi pesan edit (baik secretEncryptedMessage maupun plain protocolMessage.editedMessage).
 // skip=true berarti pesan bertipe secretEncryptedMessage yang bukan edit teks (atau tidak lengkap) harus diabaikan.
 func extractEdit(d upsertData) (edit *MessageEdit, skip bool) {

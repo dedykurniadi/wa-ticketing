@@ -45,6 +45,13 @@ const ICONS = {
   report: '<path d="M4 19h16v2H4v-2zm2-2V9h3v8H6zm5 0V5h3v12h-3zm5 0v-6h3v6h-3z"/>',
   tick1: '<path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/>',
   tick2: '<path d="M18 7l-1.41-1.41-6.34 6.34 1.41 1.41L18 7zm4.24-1.41L11.66 16.17 7.48 12l-1.41 1.41L11.66 19l12-12-1.42-1.41zM.41 13.41L6 19l1.41-1.41L1.83 12 .41 13.41z"/>',
+  pin: '<path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5v6l1 1 1-1v-6h5v-2l-2-2z"/>',
+  archive: '<path d="M20.54 5.23 19.15 3.55C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.16.55L3.46 5.23C3.17 5.57 3 6.02 3 6.5V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.48-.17-.93-.46-1.27zM12 17.5 6.5 12H10v-2h4v2h3.5L12 17.5zM5.12 5l.81-1h12l.94 1H5.12z"/>',
+  mute: '<path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.796 8.796 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z"/>',
+  reply: '<path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/>',
+  forward: '<path d="M14 9V5l7 7-7 7v-4.1c-5 0-8.5 1.6-11 5.1 1-5 4-10 11-11z"/>',
+  edit: '<path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>',
+  trash: '<path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>',
 };
 function icon(name) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -83,6 +90,9 @@ const state = {
   selectMode: false,
   selectedMsgs: new Map(),
   attach: null,       // { file, url }
+  replyTo: null,      // pesan yang sedang dibalas (quote)
+  mentions: [],       // [{ jid, tok }] mention terpilih di composer
+  groupMembersCache: new Map(),
   categories: [],
   agents: null,       // agen helpdesk (untuk assign); null = belum dimuat
   tk: null,           // tiket yang sedang tampil di panel
@@ -326,15 +336,39 @@ function msgSnippet(m, q) {
   return '…' + s.slice(i - 35, i + 85) + (i + 85 < s.length ? '…' : '');
 }
 
+function chatSubtitle(c) {
+  const parts = [c.type === 'group' ? 'Grup · ' + jidNumber(c.jid) : '+' + jidNumber(c.jid)];
+  if (c.is_muted) parts.push('Dibisukan');
+  if (c.is_archived) parts.push('Diarsipkan');
+  return parts.join(' · ');
+}
+
 function renderChats() {
   const ul = $('#chat-list');
   const q = $('#search').value.trim();
-  const list = state.chats.filter((c) => state.tab === 'all' || c.type === state.tab);
-  const hits = q.length >= 2
+  const list = state.chats
+    .filter((c) => {
+      if (state.tab === 'archived') return !!c.is_archived;
+      if (c.is_archived) return false;
+      if (state.tab === 'unread') return (c.wa_unread || 0) > 0 || !!c.marked_unread;
+      return state.tab === 'all' || c.type === state.tab;
+    })
+    .sort((a, b) => {
+      const pa = a.pinned_at ? Date.parse(a.pinned_at) : 0;
+      const pb = b.pinned_at ? Date.parse(b.pinned_at) : 0;
+      if (pa !== pb) return pb - pa;
+      const ta = a.last_message_at ? Date.parse(a.last_message_at) : 0;
+      const tb = b.last_message_at ? Date.parse(b.last_message_at) : 0;
+      return tb - ta || (b.id - a.id);
+    });
+  const hits = q.length >= 2 && state.tab !== 'archived' && state.tab !== 'unread'
     ? state.msgHits.filter((h) => state.tab === 'all' || h.chat_type === state.tab)
     : [];
   const nodes = list.map((c) => {
     const unread = c.wa_unread || 0;
+    const unreadDot = unread > 0
+      ? el('span', { class: 'dot ci-unread' + (c.is_muted ? ' muted' : ''), title: unread + ' pesan belum dibaca' }, unread)
+      : (c.marked_unread ? el('span', { class: 'dot ci-unread dot-only' + (c.is_muted ? ' muted' : ''), title: 'Ditandai belum dibaca' }) : null);
     return el('li', {
       'data-id': c.id,
       class: state.cur && state.cur.id === c.id ? 'active' : '',
@@ -349,7 +383,9 @@ function renderChats() {
       el('div', { class: 'row-body' },
         el('div', { class: 'row-top' },
           el('div', { class: 'ci-name' }, chatTitle(c)),
-          unread > 0 ? el('span', { class: 'dot ci-unread', title: unread + ' pesan belum dibaca' }, unread) : null,
+          c.is_muted ? el('span', { class: 'ci-flag', title: 'Notifikasi dibisukan' }, icon('mute')) : null,
+          c.pinned_at ? el('span', { class: 'ci-flag', title: 'Chat disematkan' }, icon('pin')) : null,
+          unreadDot,
           el('div', { class: 'ci-time' }, chatTime(c.last_message_at))),
         (c.services || []).length ? el('div', { class: 'ci-svc' }, svcSummary(c.services)) : null,
         el('div', { class: 'ci-prev' }, previewText(c))),
@@ -371,7 +407,12 @@ function renderChats() {
     });
   }
   ul.replaceChildren(...nodes);
-  if (!nodes.length) ul.append(el('li', { class: 'empty-row' }, q ? 'Tidak ada chat atau pesan cocok' : 'Belum ada chat'));
+  if (!nodes.length) {
+    const emptyMsg = q ? 'Tidak ada chat atau pesan cocok'
+      : (state.tab === 'archived' ? 'Belum ada chat diarsipkan'
+        : (state.tab === 'unread' ? 'Semua chat sudah dibaca' : 'Belum ada chat'));
+    ul.append(el('li', { class: 'empty-row' }, emptyMsg));
+  }
 }
 
 let chatsTimer = null;
@@ -384,13 +425,17 @@ async function loadChats() {
   const q = $('#search').value.trim();
   if (isNOC()) return;
   const tabType = state.tab === 'personal' || state.tab === 'group' ? state.tab : '';
+  const isArchivedTab = state.tab === 'archived';
+  const isUnreadTab = state.tab === 'unread';
   const cp = new URLSearchParams({ q });
   if (tabType) cp.set('type', tabType);
+  if (isArchivedTab) cp.set('archived', '1');
+  if (isUnreadTab) cp.set('unread', '1');
   const sp = new URLSearchParams({ limit: '30', q });
   if (tabType) sp.set('type', tabType);
   const [data, msgData] = await Promise.all([
     api('/api/chats?' + cp),
-    q.length >= 2
+    q.length >= 2 && !isArchivedTab && !isUnreadTab
       ? api('/api/messages/search?' + sp).catch(() => ({ messages: [] }))
       : Promise.resolve({ messages: [] }),
   ]);
@@ -399,7 +444,12 @@ async function loadChats() {
   state.msgHits = msgData.messages || [];
   if (state.cur) {
     const fresh = state.chats.find((c) => c.id === state.cur.id);
-    if (fresh) { state.cur = fresh; $('#chat-title').textContent = chatTitle(fresh); renderSvcBar(); }
+    if (fresh) {
+      state.cur = fresh;
+      $('#chat-title').textContent = chatTitle(fresh);
+      $('#chat-sub').textContent = chatSubtitle(fresh);
+      renderSvcBar();
+    }
   }
   renderChats();
 }
@@ -417,7 +467,7 @@ const contactName = (c) => c.name || (c.phone ? '+' + c.phone : '+' + jidNumber(
 
 function setTab(tab, svcOpts) {
   state.tab = tab;
-  const isChatTab = tab === 'all' || tab === 'group' || tab === 'personal' || tab === 'contacts';
+  const isChatTab = tab === 'all' || tab === 'unread' || tab === 'group' || tab === 'personal' || tab === 'archived' || tab === 'contacts';
   if (isChatTab) state.lastChatTab = tab;
   document.querySelectorAll('.chips button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   document.querySelectorAll('#nav-rail .nav-btn').forEach((b) => {
@@ -1081,7 +1131,12 @@ function updateROBanner(tk) {
 function markChatRead(chatId, upToId = 0) {
   if (isNOC() || state.roTicket || !chatId) return;
   const c = state.chats.find((x) => x.id === chatId);
-  if (c) c.unread = 0;
+  if (c) {
+    const hadManual = !!c.marked_unread;
+    c.unread = 0;
+    c.marked_unread = false;
+    if (hadManual) renderChats();
+  }
   api(`/api/chats/${chatId}/read`, { method: 'POST', body: { up_to_id: upToId || 0 } })
     .then((res) => {
       if (res && res.wa_read_id && state.cur && state.cur.id === chatId && !state.roTicket) {
@@ -1100,6 +1155,15 @@ function closeChatContextMenu() {
 function openChatContextMenu(x, y, c) {
   ctxChat = c;
   const menu = $('#ctx-menu');
+  const setLbl = (act, txt) => {
+    const span = menu.querySelector(`button[data-act="${act}"] .ctx-lbl`);
+    if (span) span.textContent = txt;
+  };
+  const unreadBtn = menu.querySelector('button[data-act="unread"]');
+  if (unreadBtn) unreadBtn.hidden = !!c.marked_unread || (c.wa_unread || 0) > 0;
+  setLbl('pin', c.pinned_at ? 'Lepas sematan' : 'Sematkan chat');
+  setLbl('mute', c.is_muted ? 'Bunyikan notifikasi' : 'Bisukan notifikasi');
+  setLbl('archive', c.is_archived ? 'Keluarkan dari arsip' : 'Arsipkan chat');
   menu.hidden = false;
   const rect = menu.getBoundingClientRect();
   const left = Math.max(8, Math.min(x, window.innerWidth - rect.width - 8));
@@ -1108,15 +1172,47 @@ function openChatContextMenu(x, y, c) {
   menu.style.top = top + 'px';
 }
 
+async function markChatAsUnread(c) {
+  if (!c || isNOC()) return;
+  try {
+    await api(`/api/chats/${c.id}/unread`, { method: 'POST' });
+    c.marked_unread = true;
+    renderChats();
+    refreshChatsSoon();
+    toast('Ditandai belum dibaca');
+  } catch (err) { toast(err.message); }
+}
+
+async function toggleChatFlag(c, patch, okMsg) {
+  if (!c || isNOC()) return;
+  try {
+    const res = await api(`/api/chats/${c.id}/flags`, { method: 'PATCH', body: patch });
+    c.pinned_at = res.pinned_at || null;
+    c.is_archived = !!res.is_archived;
+    c.is_muted = !!res.is_muted;
+    if (state.cur && state.cur.id === c.id) {
+      state.cur.pinned_at = c.pinned_at;
+      state.cur.is_archived = c.is_archived;
+      state.cur.is_muted = c.is_muted;
+      $('#chat-sub').textContent = chatSubtitle(state.cur);
+    }
+    renderChats();
+    refreshChatsSoon();
+    toast(okMsg);
+  } catch (err) { toast(err.message); }
+}
+
 async function markChatReadWithReceipt(c) {
   if (!c || isNOC()) return;
   try {
     const res = await api(`/api/chats/${c.id}/read`, { method: 'POST', body: { up_to_id: 0, force_wa: true } });
     c.unread = 0;
+    c.marked_unread = false;
     if (res && res.wa_sent) c.wa_unread = 0;
     if (state.cur && state.cur.id === c.id && !state.roTicket) {
       if (res && advanceWAReadID(res.wa_read_id)) syncUnreadBubbles();
     }
+    renderChats();
     refreshChatsSoon();
     if (res && res.wa_sent) toast('Ditandai sudah dibaca & terkirim ke WhatsApp');
     else if (state.features && state.features.send) toast('Chat sudah ditandai dibaca');
@@ -1131,6 +1227,10 @@ $('#ctx-menu').addEventListener('click', (e) => {
   const act = btn.dataset.act;
   closeChatContextMenu();
   if (act === 'read') markChatReadWithReceipt(c);
+  else if (act === 'unread') markChatAsUnread(c);
+  else if (act === 'pin') toggleChatFlag(c, { pinned: !c.pinned_at }, c.pinned_at ? 'Sematan dilepas' : 'Chat disematkan');
+  else if (act === 'mute') toggleChatFlag(c, { muted: !c.is_muted }, c.is_muted ? 'Notifikasi dibunyikan' : 'Chat dibisukan');
+  else if (act === 'archive') toggleChatFlag(c, { archived: !c.is_archived }, c.is_archived ? 'Dikeluarkan dari arsip' : 'Chat diarsipkan');
   else if (act === 'info') {
     if (c.type === 'personal') openContactDetail(c.jid);
     else openInfo(false, c);
@@ -1165,6 +1265,9 @@ function openChat(c, opts = {}) {
   else { state.cal.from = ''; state.cal.to = ''; }
   syncFilterBtn();
   clearAttach();
+  clearReplyTo();
+  state.mentions = [];
+  closeMentionPop();
   state.ct = null;
   $('#info').classList.remove('full');
   $('#info').hidden = true;
@@ -1173,7 +1276,7 @@ function openChat(c, opts = {}) {
   $('#chat').hidden = false;
   $('#app').classList.add('show-chat');
   $('#chat-title').textContent = chatTitle(c);
-  $('#chat-sub').textContent = c.type === 'group' ? 'Grup · ' + jidNumber(c.jid) : '+' + jidNumber(c.jid);
+  $('#chat-sub').textContent = chatSubtitle(c);
   if (prevId !== c.id) {
     $('#head-avatar').replaceWith(Object.assign(avatar(c.jid, c.name, c.type), { id: 'head-avatar' }));
   }
@@ -1698,6 +1801,36 @@ function quoteNode(m, hl = '') {
   );
 }
 
+function reactionsNode(m) {
+  const list = (m && m.reactions) || [];
+  if (!list.length || m.deleted_at) return null;
+  return el('div', { class: 'msg-reactions' },
+    ...list.map((r) => el('button', {
+      type: 'button',
+      class: 'rx-pill' + (r.mine ? ' mine' : ''),
+      title: r.mine ? 'Klik untuk menghapus reaksi Anda' : 'Beri reaksi ' + r.emoji,
+      onclick: (e) => {
+        e.stopPropagation();
+        if (isNOC() || !(state.features && state.features.send)) return;
+        sendReaction(m, r.mine ? '' : r.emoji);
+      },
+    }, r.emoji, r.count > 1 ? el('span', { class: 'rx-cnt' }, r.count) : null)));
+}
+
+function bubbleActions(target) {
+  return el('div', { class: 'msg-actions' },
+    el('button', { class: 'msg-act', type: 'button', title: 'Jadikan tiket', 'aria-label': 'Jadikan tiket', onclick: (e) => { e.stopPropagation(); openTicketDialog(target); } }, icon('ticket')),
+    el('button', {
+      class: 'msg-menu-btn', type: 'button', title: 'Opsi pesan', 'aria-label': 'Opsi pesan',
+      onclick: (e) => {
+        e.stopPropagation();
+        const r = e.currentTarget.getBoundingClientRect();
+        openMsgMenu(r.right, r.bottom + 4, target);
+      },
+    }, icon('down')),
+  );
+}
+
 function renderMsg(m, first) {
   const hl = state.msgHighlight;
   const quote = quoteNode(m, hl);
@@ -1706,8 +1839,15 @@ function renderMsg(m, first) {
   const label = !media && !contact ? (TYPE_LABEL[m.type] || (m.type !== 'text' ? m.type : null)) : null;
   const visual = media && m.media.status === 'ok' && (m.media.kind === 'image' || m.media.kind === 'video') && !m.body && !quote;
   const { whoEl, tks, hasTicket, hasEnd, deleted, timeEl } = bubbleMeta([m], first);
-  const bubble = el('div', { class: 'msg ' + (m.from_me ? 'out' : 'in') + (m.ctx ? ' ctx' : '') + (isUnreadMsg(m) ? ' unread' : '') + (deleted ? ' deleted' : '') + (media ? ' has-media' : '') + (visual ? ' media-only' : '') + (hasTicket ? ' has-ticket' : '') + (hasEnd ? ' end-msg' : '') },
-    el('button', { class: 'msg-act', type: 'button', title: 'Jadikan tiket', 'aria-label': 'Jadikan tiket', onclick: () => openTicketDialog(m) }, icon('ticket')),
+  const bubble = el('div', {
+    class: 'msg ' + (m.from_me ? 'out' : 'in') + (m.ctx ? ' ctx' : '') + (isUnreadMsg(m) ? ' unread' : '') + (deleted ? ' deleted' : '') + (media ? ' has-media' : '') + (visual ? ' media-only' : '') + (hasTicket ? ' has-ticket' : '') + (hasEnd ? ' end-msg' : ''),
+    oncontextmenu: (e) => {
+      if (isNOC() || state.selectMode || e.target.closest('a, video, audio')) return;
+      e.preventDefault();
+      openMsgMenu(e.clientX, e.clientY, m);
+    },
+  },
+    bubbleActions(m),
     whoEl,
     tks.length ? el('div', { class: 'msg-tickets' }, tks) : null,
     quote,
@@ -1715,6 +1855,7 @@ function renderMsg(m, first) {
     contact,
     label ? el('span', { class: 'kind' }, '[' + label.toLowerCase() + ']') : null,
     !contact && m.body ? el('span', { class: 'body' }, renderBodyText(m.body, hl, m.mentions)) : null,
+    reactionsNode(m),
     timeEl,
   );
   return buildMsgRow([m], first, bubble, { 'data-id': m.id });
@@ -1737,13 +1878,19 @@ function renderAlbum(items, first) {
   const ctxOnly = items.every((m) => m.ctx);
   const bubble = el('div', {
     class: 'msg ' + (m0.from_me ? 'out' : 'in') + (ctxOnly ? ' ctx' : '') + (items.some(isUnreadMsg) ? ' unread' : '') + (deleted ? ' deleted' : '') + ' has-media has-album' + (!captionText && !quote ? ' media-only' : '') + (hasTicket ? ' has-ticket' : '') + (hasEnd ? ' end-msg' : ''),
+    oncontextmenu: (e) => {
+      if (isNOC() || state.selectMode || e.target.closest('a, video, audio')) return;
+      e.preventDefault();
+      openMsgMenu(e.clientX, e.clientY, items);
+    },
   },
-    el('button', { class: 'msg-act', type: 'button', title: 'Jadikan tiket', 'aria-label': 'Jadikan tiket', onclick: () => openTicketDialog(items) }, icon('ticket')),
+    bubbleActions(items),
     whoEl,
     tks.length ? el('div', { class: 'msg-tickets' }, tks) : null,
     quote,
     grid,
     captionText ? el('span', { class: 'body' }, highlightText(captionText, hl)) : null,
+    reactionsNode(m0),
     timeEl,
   );
   return buildMsgRow(items, first, bubble, {
@@ -2761,11 +2908,339 @@ chatEl.addEventListener('drop', (e) => {
   setAttach(e.dataTransfer.files[0]);
 });
 
-textarea.addEventListener('input', () => {
+// ---------- balas, menu pesan, reaksi, teruskan, edit, hapus, mention ----------
+function setReplyTo(m) {
+  if (!m || !(state.features && state.features.send) || state.roTicket) return;
+  state.replyTo = m;
+  const who = m.from_me
+    ? (m.agent_name || 'Anda')
+    : (m.sender_name || (m.sender_jid ? '+' + jidNumber(m.sender_jid) : 'Pelanggan'));
+  const lbl = TYPE_LABEL[m.type] || (m.type && m.type !== 'text' ? m.type : '');
+  const bodyTxt = resolveMentionText((m.body || '').trim(), m.mentions);
+  $('#reply-bar-who').textContent = who;
+  $('#reply-bar-text').textContent = bodyTxt || (lbl ? `[${lbl}]` : '(pesan)');
+  $('#reply-bar').hidden = false;
+  textarea.focus();
+}
+
+function clearReplyTo() {
+  state.replyTo = null;
+  $('#reply-bar').hidden = true;
+}
+$('#reply-cancel').addEventListener('click', clearReplyTo);
+
+async function sendReaction(m, emoji) {
+  if (!m || !(state.features && state.features.send)) return;
+  try {
+    await api(`/api/messages/${m.id}/react`, { method: 'POST', body: { emoji } });
+    await patchMessage(m.id);
+  } catch (err) { toast(err.message); }
+}
+
+let menuTarget = null, menuMsg = null;
+function closeMsgMenu() {
+  menuTarget = null;
+  menuMsg = null;
+  $('#msg-menu').hidden = true;
+}
+
+function openMsgMenu(x, y, target) {
+  if (isNOC() || state.selectMode) return;
+  const m = Array.isArray(target) ? target[0] : target;
+  if (!m) return;
+  closeChatContextMenu();
+  menuTarget = target;
+  menuMsg = m;
+  const menu = $('#msg-menu');
+  const canSend = !!(state.features && state.features.send) && !state.roTicket;
+  const deleted = !!m.deleted_at;
+  const rxBar = menu.querySelector('.rx-bar');
+  rxBar.hidden = !canSend || deleted || !m.wa_message_id;
+  rxBar.querySelectorAll('button[data-rx]').forEach((b) => {
+    const mine = (m.reactions || []).some((r) => r.mine && r.emoji === b.dataset.rx);
+    b.classList.toggle('on', mine);
+  });
+  const setHidden = (act, hide) => {
+    const b = menu.querySelector(`button[data-mact="${act}"]`);
+    if (b) b.hidden = !!hide;
+  };
+  setHidden('reply', !canSend || deleted || !m.wa_message_id);
+  setHidden('copy', !(m.body || '').trim());
+  setHidden('forward', !canSend || deleted || (m.type !== 'text' && (!m.media || m.media.status !== 'ok')));
+  setHidden('edit', !canSend || !m.from_me || m.type !== 'text' || deleted || !m.wa_message_id);
+  setHidden('delete', !canSend || !m.from_me || deleted || !m.wa_message_id);
+
+  menu.hidden = false;
+  const rect = menu.getBoundingClientRect();
+  const left = Math.max(8, Math.min(x, window.innerWidth - rect.width - 8));
+  const top = Math.max(8, Math.min(y, window.innerHeight - rect.height - 8));
+  menu.style.left = left + 'px';
+  menu.style.top = top + 'px';
+}
+
+$('#msg-menu').addEventListener('click', async (e) => {
+  const rxBtn = e.target.closest('button[data-rx]');
+  if (rxBtn && menuMsg) {
+    const m = menuMsg;
+    const em = rxBtn.classList.contains('on') ? '' : rxBtn.dataset.rx;
+    closeMsgMenu();
+    await sendReaction(m, em);
+    return;
+  }
+  const btn = e.target.closest('button[data-mact]');
+  if (!btn || !menuMsg) return;
+  const m = menuMsg;
+  const target = menuTarget || m;
+  const act = btn.dataset.mact;
+  closeMsgMenu();
+  if (act === 'reply') {
+    setReplyTo(m);
+  } else if (act === 'copy') {
+    const txt = resolveMentionText(m.body || '', m.mentions);
+    try {
+      await navigator.clipboard.writeText(txt);
+      toast('Teks disalin');
+    } catch { toast('Gagal menyalin teks'); }
+  } else if (act === 'forward') {
+    openForwardDialog(m);
+  } else if (act === 'ticket') {
+    openTicketDialog(target);
+  } else if (act === 'edit') {
+    openEditDialog(m);
+  } else if (act === 'delete') {
+    deleteMessageForEveryone(m);
+  }
+});
+
+document.addEventListener('pointerdown', (e) => {
+  if (!$('#msg-menu').hidden && !e.target.closest('#msg-menu')) closeMsgMenu();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('#msg-menu').hidden) closeMsgMenu();
+});
+$('#messages').addEventListener('scroll', closeMsgMenu, { passive: true });
+window.addEventListener('blur', closeMsgMenu);
+window.addEventListener('resize', closeMsgMenu);
+
+let editTargetMsg = null;
+function openEditDialog(m) {
+  editTargetMsg = m;
+  $('#edit-text').value = m.body || '';
+  $('#edit-error').textContent = '';
+  $('#edit-dlg').showModal();
+  $('#edit-text').focus();
+}
+$('#edit-cancel').addEventListener('click', () => $('#edit-dlg').close());
+$('#edit-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!editTargetMsg) return;
+  const text = $('#edit-text').value.trim();
+  if (!text) { $('#edit-error').textContent = 'Teks pesan tidak boleh kosong'; return; }
+  const btn = $('#edit-ok');
+  btn.disabled = true;
+  try {
+    await api(`/api/messages/${editTargetMsg.id}/edit`, { method: 'POST', body: { text } });
+    await patchMessage(editTargetMsg.id);
+    $('#edit-dlg').close();
+    toast('Pesan diperbarui');
+  } catch (err) {
+    $('#edit-error').textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+async function deleteMessageForEveryone(m) {
+  if (!m || !confirm('Hapus pesan ini untuk semua orang di WhatsApp?')) return;
+  try {
+    await api(`/api/messages/${m.id}/delete`, { method: 'POST' });
+    await patchMessage(m.id);
+    toast('Pesan dihapus untuk semua');
+  } catch (err) { toast(err.message); }
+}
+
+let fwdTargetMsg = null, fwdChats = [], fwdSelected = new Set();
+function renderForwardList() {
+  const q = $('#fwd-search').value.trim().toLowerCase();
+  const list = fwdChats.filter((c) => !q || chatTitle(c).toLowerCase().includes(q) || jidNumber(c.jid).includes(q));
+  const ul = $('#fwd-list');
+  if (!list.length) {
+    ul.replaceChildren(el('li', { class: 'empty-row' }, 'Tidak ada chat cocok'));
+    return;
+  }
+  ul.replaceChildren(...list.map((c) => {
+    const chk = el('input', {
+      type: 'checkbox',
+      checked: fwdSelected.has(c.id),
+      onchange: (e) => {
+        if (e.target.checked) fwdSelected.add(c.id);
+        else fwdSelected.delete(c.id);
+        $('#fwd-error').textContent = '';
+      },
+    });
+    return el('li', {}, el('label', {},
+      chk,
+      avatar(c.jid, c.name, c.type, 'sm'),
+      el('div', { class: 'fwd-meta' },
+        el('div', { class: 'fwd-name' }, chatTitle(c)),
+        el('div', { class: 'fwd-sub' }, c.type === 'group' ? 'Grup' : '+' + jidNumber(c.jid))),
+    ));
+  }));
+}
+
+async function openForwardDialog(m) {
+  fwdTargetMsg = m;
+  fwdSelected = new Set();
+  $('#fwd-search').value = '';
+  $('#fwd-error').textContent = '';
+  fwdChats = [...state.chats];
+  renderForwardList();
+  $('#fwd-dlg').showModal();
+  try {
+    const data = await api('/api/chats?limit=200');
+    fwdChats = data.chats || fwdChats;
+    renderForwardList();
+  } catch { /* pakai state.chats */ }
+}
+$('#fwd-search').addEventListener('input', renderForwardList);
+$('#fwd-cancel').addEventListener('click', () => $('#fwd-dlg').close());
+$('#fwd-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!fwdTargetMsg) return;
+  const ids = [...fwdSelected];
+  if (!ids.length || ids.length > 10) {
+    $('#fwd-error').textContent = 'Pilih 1 sampai 10 chat tujuan';
+    return;
+  }
+  const btn = $('#fwd-ok');
+  btn.disabled = true;
+  try {
+    const res = await api(`/api/messages/${fwdTargetMsg.id}/forward`, { method: 'POST', body: { chat_ids: ids } });
+    $('#fwd-dlg').close();
+    toast(`Pesan diteruskan ke ${res.sent || ids.length} chat`);
+    refreshChatsSoon();
+  } catch (err) {
+    $('#fwd-error').textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// ---------- mention @anggota di grup ----------
+let mentionState = { active: false, start: 0, end: 0, items: [], idx: 0 };
+let mentionSeq = 0;
+
+function closeMentionPop() {
+  mentionState = { active: false, start: 0, end: 0, items: [], idx: 0 };
+  const pop = $('#mention-pop');
+  pop.hidden = true;
+  pop.replaceChildren();
+}
+
+async function loadGroupMembersCached(chatId) {
+  if (state.groupMembersCache.has(chatId)) return state.groupMembersCache.get(chatId);
+  const data = await api(`/api/chats/${chatId}/members?limit=200`);
+  const list = (data && data.members) || [];
+  if (list.length) state.groupMembersCache.set(chatId, list);
+  return list;
+}
+
+function renderMentionPop() {
+  const pop = $('#mention-pop');
+  if (!mentionState.active || !mentionState.items.length) {
+    pop.hidden = true;
+    pop.replaceChildren();
+    return;
+  }
+  pop.replaceChildren(...mentionState.items.map((m, i) => el('button', {
+    type: 'button',
+    role: 'option',
+    class: 'mention-item' + (i === mentionState.idx ? ' on' : ''),
+    onmousedown: (e) => {
+      e.preventDefault();
+      insertMention(m);
+    },
+  },
+    avatar(m.jid, m.name, 'personal', 'xs'),
+    el('span', {}, memberName(m)),
+    m.phone ? el('span', { class: 'm-sub' }, '+' + m.phone) : null,
+  )));
+  pop.hidden = false;
+}
+
+function insertMention(m) {
+  const bare = (m.jid || '').split('@')[0].split(':')[0];
+  if (!bare) { closeMentionPop(); return; }
+  const tok = '@' + bare;
+  const val = textarea.value;
+  const next = val.slice(0, mentionState.start) + tok + ' ' + val.slice(mentionState.end);
+  textarea.value = next;
+  const caret = mentionState.start + tok.length + 1;
+  textarea.setSelectionRange(caret, caret);
+  state.mentions.push({ jid: m.jid, tok });
+  closeMentionPop();
   textarea.style.height = 'auto';
   textarea.style.height = Math.min(textarea.scrollHeight, 140) + 'px';
+  textarea.focus();
+}
+
+textarea.addEventListener('input', async () => {
+  textarea.style.height = 'auto';
+  textarea.style.height = Math.min(textarea.scrollHeight, 140) + 'px';
+  if (!state.cur || state.cur.type !== 'group' || state.roTicket || !(state.features && state.features.send)) {
+    if (mentionState.active) closeMentionPop();
+    return;
+  }
+  const cur = textarea.selectionStart;
+  const before = textarea.value.slice(0, cur);
+  const match = before.match(/(^|\s)@([^\s@]{0,24})$/);
+  if (!match) {
+    if (mentionState.active) closeMentionPop();
+    return;
+  }
+  const q = match[2].toLowerCase();
+  const start = cur - match[2].length - 1;
+  const chatId = state.cur.id;
+  const seq = ++mentionSeq;
+  try {
+    const members = await loadGroupMembersCached(chatId);
+    if (seq !== mentionSeq || !state.cur || state.cur.id !== chatId) return;
+    const filtered = members.filter((m) =>
+      !q || memberName(m).toLowerCase().includes(q) || (m.phone || '').includes(q) || (m.jid || '').toLowerCase().includes(q)
+    ).slice(0, 8);
+    if (!filtered.length) { closeMentionPop(); return; }
+    mentionState = { active: true, start, end: cur, items: filtered, idx: 0 };
+    renderMentionPop();
+  } catch { closeMentionPop(); }
+});
+textarea.addEventListener('blur', () => {
+  setTimeout(closeMentionPop, 150);
 });
 textarea.addEventListener('keydown', (e) => {
+  if (mentionState.active && mentionState.items.length) {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      mentionState.idx = (mentionState.idx + 1) % mentionState.items.length;
+      renderMentionPop();
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      mentionState.idx = (mentionState.idx - 1 + mentionState.items.length) % mentionState.items.length;
+      renderMentionPop();
+      return;
+    }
+    if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+      e.preventDefault();
+      insertMention(mentionState.items[mentionState.idx]);
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeMentionPop();
+      return;
+    }
+  }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
     $('#composer').requestSubmit();
@@ -2779,6 +3254,8 @@ $('#composer').addEventListener('submit', async (e) => {
   const text = textarea.value.trim();
   const att = state.attach;
   if (!text && !att) return;
+  const replyTo = state.replyTo;
+  const mentioned = [...new Set(state.mentions.filter((x) => text.includes(x.tok)).map((x) => x.jid))];
   const btn = $('#send');
   btn.disabled = true;
   btn.classList.add('sending');
@@ -2791,12 +3268,20 @@ $('#composer').addEventListener('submit', async (e) => {
     if (att) {
       const fd = new FormData();
       fd.append('caption', text);
+      if (replyTo) fd.append('reply_to_id', String(replyTo.id));
+      if (mentioned.length) fd.append('mentioned', JSON.stringify(mentioned));
       fd.append('file', att.file, att.file.name || 'berkas');
       await api(`/api/chats/${chatId}/send-media`, { method: 'POST', body: fd, headers: { 'X-Requested-With': 'fetch' } });
       clearAttach();
     } else {
-      await api(`/api/chats/${chatId}/send`, { method: 'POST', body: { text } });
+      const body = { text };
+      if (replyTo) body.reply_to_id = replyTo.id;
+      if (mentioned.length) body.mentioned = mentioned;
+      await api(`/api/chats/${chatId}/send`, { method: 'POST', body });
     }
+    clearReplyTo();
+    state.mentions = [];
+    closeMentionPop();
     textarea.value = '';
     textarea.style.height = 'auto';
     if (state.cur && state.cur.id === chatId) {

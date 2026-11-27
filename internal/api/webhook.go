@@ -105,7 +105,7 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if h.OnSaved != nil {
 				h.OnSaved(sv)
 			}
-		} else if sv.Edited || sv.Deleted {
+		} else if sv.Edited || sv.Deleted || sv.Reaction {
 			updated++
 			if h.OnUpdated != nil {
 				h.OnUpdated(sv.ChatID, sv.ID)

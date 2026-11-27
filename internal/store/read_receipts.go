@@ -124,14 +124,12 @@ func (s *Store) MarkChatReadByJID(ctx context.Context, chatJID string) (chatID i
 	if err := s.Pool.QueryRow(ctx, `SELECT COALESCE(max(id), 0) FROM messages WHERE chat_id = $1`, chatID).Scan(&maxID); err != nil {
 		return 0, false, err
 	}
-	if maxID <= 0 {
-		return chatID, false, nil
-	}
 	tag, err := s.Pool.Exec(ctx, `
 		UPDATE chats
 		SET wa_read_id = GREATEST(wa_read_id, $2),
-		    shared_read_id = GREATEST(shared_read_id, $2)
-		WHERE id = $1 AND (wa_read_id < $2 OR shared_read_id < $2)`, chatID, maxID)
+		    shared_read_id = GREATEST(shared_read_id, $2),
+		    marked_unread = false
+		WHERE id = $1 AND (wa_read_id < $2 OR shared_read_id < $2 OR marked_unread)`, chatID, maxID)
 	if err != nil {
 		return 0, false, fmt.Errorf("tandai baca dari perangkat: %w", err)
 	}
@@ -154,6 +152,12 @@ func (s *Store) MarkChatRead(ctx context.Context, chatID, agentID, upToID int64)
 		return false, model.ErrNotFound
 	}
 
+	tagClear, err := tx.Exec(ctx, `UPDATE chats SET marked_unread = false WHERE id = $1 AND marked_unread`, chatID)
+	if err != nil {
+		return false, err
+	}
+	cleared := tagClear.RowsAffected() > 0
+
 	target := upToID
 	if target <= 0 {
 		if err := tx.QueryRow(ctx, `SELECT COALESCE(max(id), 0) FROM messages WHERE chat_id = $1`, chatID).Scan(&target); err != nil {
@@ -161,7 +165,7 @@ func (s *Store) MarkChatRead(ctx context.Context, chatID, agentID, upToID int64)
 		}
 	}
 	if target <= 0 {
-		return false, tx.Commit(ctx)
+		return cleared, tx.Commit(ctx)
 	}
 
 	if _, err := tx.Exec(ctx, `
@@ -184,7 +188,7 @@ func (s *Store) MarkChatRead(ctx context.Context, chatID, agentID, upToID int64)
 		}
 		sharedChanged = tag.RowsAffected() > 0
 	}
-	return sharedChanged, tx.Commit(ctx)
+	return sharedChanged || cleared, tx.Commit(ctx)
 }
 
 // UnreadIncomingForWA mengembalikan pesan masuk yang belum dikirim read-receipt-nya ke WhatsApp.

@@ -22,10 +22,9 @@ func likePattern(q string) string {
 	return "%" + likeEscaper.Replace(t) + "%"
 }
 
-// ListChats mengembalikan chat terbaru lebih dulu, dengan pesan terakhir dan jumlah unread.
-// ListChats: daftar chat terurut aktivitas terbaru.
+// ListChats mengembalikan chat terbaru lebih dulu (chat ter-pin di paling atas), dengan pesan terakhir dan jumlah unread.
 // q mencari di nama, JID, atau layanan/pelanggan tertaut; chatType ("personal" | "group" | "") memfilter jenis chat.
-func (s *Store) ListChats(ctx context.Context, agentID int64, q, chatType string, limit int) ([]model.ChatSummary, error) {
+func (s *Store) ListChats(ctx context.Context, agentID int64, q, chatType string, archived, unreadOnly bool, limit int) ([]model.ChatSummary, error) {
 	if limit < 1 || limit > 500 {
 		limit = 200
 	}
@@ -54,7 +53,8 @@ func (s *Store) ListChats(ctx context.Context, agentID int64, q, chatType string
 		                 c.wa_read_id,
 		                 COALESCE((SELECT max(fm.id) FROM messages fm WHERE fm.chat_id = c.id AND fm.from_me), 0)
 		             )
-		       ), 0)
+		       ), 0),
+		       c.pinned_at, c.is_archived, c.is_muted, c.marked_unread
 		FROM chats c
 		CROSS JOIN (SELECT COALESCE((SELECT value FROM app_settings WHERE key = 'unread_mode'), 'shared') AS mode) umode
 		LEFT JOIN jid_aliases ja ON ja.lid_jid = c.jid
@@ -68,13 +68,22 @@ func (s *Store) ListChats(ctx context.Context, agentID int64, q, chatType string
 			LIMIT 1
 		) lm ON true
 		WHERE ($4 = '' OR c.type = $4)
+		  AND c.is_archived = $5
+		  AND (NOT $6 OR c.marked_unread OR EXISTS (
+		      SELECT 1 FROM messages wu
+		      WHERE wu.chat_id = c.id AND NOT wu.from_me
+		        AND wu.id > GREATEST(
+		            c.wa_read_id,
+		            COALESCE((SELECT max(fm.id) FROM messages fm WHERE fm.chat_id = c.id AND fm.from_me), 0)
+		        )
+		  ))
 		  AND ($1 = '' OR c.name ILIKE '%' || $1 || '%' OR c.jid ILIKE '%' || $1 || '%'
 		       OR ct.name ILIKE '%' || $1 || '%' OR ct.push_name ILIKE '%' || $1 || '%'
 		       OR EXISTS (SELECT 1 FROM chat_services xs JOIN services xv ON xv.id = xs.service_id
 		                  JOIN customers xc ON xc.id = xv.customer_id
 		                  WHERE xs.chat_id = c.id AND (xv.code ILIKE '%' || $1 || '%' OR xc.name ILIKE '%' || $1 || '%')))
-		ORDER BY c.last_message_at DESC NULLS LAST, c.id DESC
-		LIMIT $2`, likeEscaper.Replace(strings.TrimSpace(q)), limit, agentID, chatType)
+		ORDER BY c.pinned_at DESC NULLS LAST, c.last_message_at DESC NULLS LAST, c.id DESC
+		LIMIT $2`, likeEscaper.Replace(strings.TrimSpace(q)), limit, agentID, chatType, archived, unreadOnly)
 	if err != nil {
 		return nil, fmt.Errorf("daftar chat: %w", err)
 	}
@@ -87,7 +96,8 @@ func (s *Store) ListChats(ctx context.Context, agentID int64, q, chatType string
 		var c model.ChatSummary
 		var mj []string
 		if err := rows.Scan(&c.ID, &c.JID, &c.Type, &c.Name, &c.LastMessageAt,
-			&c.LastBody, &c.LastType, &c.LastFromMe, &mj, &c.Unread, &c.WAUnread); err != nil {
+			&c.LastBody, &c.LastType, &c.LastFromMe, &mj, &c.Unread, &c.WAUnread,
+			&c.PinnedAt, &c.IsArchived, &c.IsMuted, &c.MarkedUnread); err != nil {
 			return nil, fmt.Errorf("baca chat: %w", err)
 		}
 		out = append(out, c)
@@ -133,6 +143,44 @@ func (s *Store) GetChat(ctx context.Context, id int64) (*model.Chat, error) {
 		return nil, fmt.Errorf("ambil chat: %w", err)
 	}
 	return &c, nil
+}
+
+// UpdateChatFlags memperbarui status pin, arsip, atau mute milik chat secara parsial.
+func (s *Store) UpdateChatFlags(ctx context.Context, chatID int64, p model.ChatFlagsPatch) (*model.ChatFlags, error) {
+	var out model.ChatFlags
+	err := s.Pool.QueryRow(ctx, `
+		UPDATE chats
+		SET pinned_at = CASE
+		        WHEN $2::boolean IS NULL THEN pinned_at
+		        WHEN $2 THEN COALESCE(pinned_at, now())
+		        ELSE NULL
+		    END,
+		    is_archived = COALESCE($3::boolean, is_archived),
+		    is_muted    = COALESCE($4::boolean, is_muted),
+		    updated_at  = now()
+		WHERE id = $1
+		RETURNING id, pinned_at, is_archived, is_muted`,
+		chatID, p.Pinned, p.Archived, p.Muted,
+	).Scan(&out.ID, &out.PinnedAt, &out.IsArchived, &out.IsMuted)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, model.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("ubah penanda chat: %w", err)
+	}
+	return &out, nil
+}
+
+// MarkChatUnread menandai chat sebagai belum dibaca secara manual oleh agen.
+func (s *Store) MarkChatUnread(ctx context.Context, chatID int64) error {
+	tag, err := s.Pool.Exec(ctx, `UPDATE chats SET marked_unread = true, updated_at = now() WHERE id = $1`, chatID)
+	if err != nil {
+		return fmt.Errorf("tandai belum dibaca: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return model.ErrNotFound
+	}
+	return nil
 }
 
 func buildMessageFilters(q model.MessageQuery) ([]string, []any) {

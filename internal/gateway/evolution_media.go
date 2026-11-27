@@ -38,6 +38,12 @@ func (e *Evolution) SendMedia(ctx context.Context, chatJID string, up MediaUploa
 			"media":     b64,
 			"fileName":  up.FileName,
 		}
+		if len(up.Mentioned) > 0 {
+			body["mentioned"] = up.Mentioned
+		}
+	}
+	if up.Quoted != nil && up.Quoted.WAMessageID != "" {
+		body["quoted"] = quotedPayload(*up.Quoted, up.QuotedText)
 	}
 
 	var out struct {

@@ -48,6 +48,7 @@ type SyncStatus struct {
 type Syncer struct {
 	Gateway       gateway.Gateway
 	Store         SyncStore
+	Context       context.Context           // konteks siklus hidup server; opsional (default context.Background)
 	OnDone        func()                    // dipanggil setelah selesai (mis. menyegarkan UI); boleh nil
 	OnMessage     func(model.SavedMessage)  // dipanggil untuk setiap pesan baru yang tersimpan saat catch-up; boleh nil
 	Log           *slog.Logger
@@ -77,9 +78,19 @@ func (s *Syncer) Status() SyncStatus {
 	return s.status
 }
 
+func (s *Syncer) baseContext() context.Context {
+	if s.Context != nil {
+		return s.Context
+	}
+	return context.Background()
+}
+
 // Start menjalankan sinkronisasi di latar belakang. false = sudah berjalan
 // (satu putaran ulang dijadwalkan setelah yang berjalan selesai).
 func (s *Syncer) Start() bool {
+	if s.baseContext().Err() != nil {
+		return false
+	}
 	s.mu.Lock()
 	if s.status.Running {
 		s.pending = true
@@ -94,6 +105,9 @@ func (s *Syncer) Start() bool {
 
 // Trigger dipanggil saat ada event perubahan dari webhook; ditunda sebentar dan digabung.
 func (s *Syncer) Trigger() {
+	if s.baseContext().Err() != nil {
+		return
+	}
 	d := s.Debounce
 	if d <= 0 {
 		d = 8 * time.Second
@@ -113,9 +127,19 @@ func (s *Syncer) Trigger() {
 
 // Loop menyinkronkan sesaat setelah start, lalu berkala.
 func (s *Syncer) Loop(ctx context.Context, every time.Duration) {
+	cleanup := func() {
+		s.mu.Lock()
+		if s.timer != nil {
+			s.timer.Stop()
+			s.timer = nil
+		}
+		s.pending = false
+		s.mu.Unlock()
+	}
 	select {
 	case <-time.After(5 * time.Second):
 	case <-ctx.Done():
+		cleanup()
 		return
 	}
 	s.Start()
@@ -124,6 +148,7 @@ func (s *Syncer) Loop(ctx context.Context, every time.Duration) {
 	for {
 		select {
 		case <-ctx.Done():
+			cleanup()
 			return
 		case <-t.C:
 			s.Start()
@@ -135,7 +160,7 @@ func (s *Syncer) loop() {
 	for {
 		s.runOnce()
 		s.mu.Lock()
-		again := s.pending
+		again := s.pending && s.baseContext().Err() == nil
 		s.pending = false
 		if !again {
 			s.status.Running = false
@@ -148,7 +173,7 @@ func (s *Syncer) loop() {
 }
 
 func (s *Syncer) runOnce() {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(s.baseContext(), 3*time.Minute)
 	defer cancel()
 	log := s.log()
 
@@ -171,6 +196,9 @@ func (s *Syncer) runOnce() {
 		errs = append(errs, fmt.Errorf("pesan: %w", merr))
 	}
 	for i := len(msgs) - 1; i >= 0; i-- { // simpan terurut lama -> baru
+		if ctx.Err() != nil {
+			return
+		}
 		sv, err := s.Store.SaveMessage(ctx, msgs[i])
 		if err != nil {
 			errs = append(errs, fmt.Errorf("simpan pesan: %w", err))
@@ -226,6 +254,9 @@ func (s *Syncer) runOnce() {
 		}
 	}
 
+	if ctx.Err() != nil {
+		return
+	}
 	cctx, ccancel := context.WithTimeout(ctx, 60*time.Second)
 	contacts, err := s.Gateway.FetchContacts(cctx)
 	ccancel()

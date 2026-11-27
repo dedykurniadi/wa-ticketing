@@ -761,3 +761,89 @@ func TestParseDeletedMessages(t *testing.T) {
 		t.Fatalf("upsert revoke salah: %+v", evRevoke.Messages)
 	}
 }
+
+func TestReactionAndSendActions(t *testing.T) {
+	ev := parseOne(t, `{
+		"event": "MESSAGES_UPSERT",
+		"instance": "WA",
+		"data": [
+			{
+				"key": {"remoteJid": "120363@g.us", "id": "RX_EVT_1", "fromMe": false, "participant": "6282@s.whatsapp.net"},
+				"message": {"reactionMessage": {"key": {"remoteJid": "120363@g.us", "id": "TARGET_1", "fromMe": true}, "text": "👍"}},
+				"messageTimestamp": 1795754900
+			},
+			{
+				"key": {"remoteJid": "120363@g.us", "id": "RX_EVT_2", "fromMe": true},
+				"message": {"reactionMessage": {"key": {"remoteJid": "120363@g.us", "id": "TARGET_1", "fromMe": false}, "text": ""}},
+				"messageTimestamp": 1795754905
+			}
+		]
+	}`)
+	if len(ev.Messages) != 2 {
+		t.Fatalf("harus 2 pesan reaksi, dapat %d", len(ev.Messages))
+	}
+	rx0 := ev.Messages[0].Reaction
+	if rx0 == nil || rx0.TargetWAID != "TARGET_1" || rx0.Emoji != "👍" || rx0.SenderJID != "6282@s.whatsapp.net" || rx0.FromMe {
+		t.Fatalf("reaksi 0 salah: %+v", rx0)
+	}
+	rx1 := ev.Messages[1].Reaction
+	if rx1 == nil || rx1.TargetWAID != "TARGET_1" || rx1.Emoji != "" || rx1.SenderJID != "me" || !rx1.FromMe {
+		t.Fatalf("reaksi 1 (hapus) salah: %+v", rx1)
+	}
+
+	var calls []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		calls = append(calls, r.Method+" "+r.URL.Path)
+		switch r.URL.Path {
+		case "/message/sendText/WA":
+			if body["quoted"] == nil || body["mentioned"] == nil {
+				t.Errorf("sendText harus kirim quoted & mentioned: %+v", body)
+			}
+			_, _ = w.Write([]byte(`{"key":{"id":"SENT_99"}}`))
+		case "/message/sendReaction/WA":
+			if body["reaction"] != "👍" {
+				t.Errorf("reaction salah: %+v", body)
+			}
+			_, _ = w.Write([]byte(`{}`))
+		case "/chat/updateMessage/WA":
+			if body["text"] != "teks revisi" {
+				t.Errorf("text edit salah: %+v", body)
+			}
+			_, _ = w.Write([]byte(`{}`))
+		case "/chat/deleteMessageForEveryone/WA":
+			if body["id"] != "MSG_1" {
+				t.Errorf("delete id salah: %+v", body)
+			}
+			_, _ = w.Write([]byte(`{}`))
+		default:
+			t.Errorf("endpoint tak terduga: %s %s", r.Method, r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+
+	gw := NewEvolution(srv.URL, "kunci", "WA")
+	ctx := context.Background()
+	key := MessageKey{ChatJID: "120363@g.us", WAMessageID: "MSG_1", FromMe: true}
+	id, err := gw.SendText(ctx, "120363@g.us", "halo @6282", SendOptions{
+		Quoted:     &key,
+		QuotedText: "pesan lama",
+		Mentioned:  []string{"6282@s.whatsapp.net"},
+	})
+	if err != nil || id != "SENT_99" {
+		t.Fatalf("SendText dengan opts gagal: id=%q err=%v", id, err)
+	}
+	if err := gw.SendReaction(ctx, key, "👍"); err != nil {
+		t.Fatalf("SendReaction gagal: %v", err)
+	}
+	if err := gw.EditMessage(ctx, key, "teks revisi"); err != nil {
+		t.Fatalf("EditMessage gagal: %v", err)
+	}
+	if err := gw.DeleteMessage(ctx, key, ""); err != nil {
+		t.Fatalf("DeleteMessage gagal: %v", err)
+	}
+	if len(calls) != 4 {
+		t.Fatalf("jumlah panggilan gateway salah: %v", calls)
+	}
+}

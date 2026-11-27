@@ -79,8 +79,16 @@ type fakeStore struct {
 	searchQ        string
 	settings       model.AppSettings
 	listAgentID    int64
+	listUnreadOnly bool
 	markedChatID   int64
 	markedUpToID   int64
+	markedUnreadID int64
+	reactedMsgID   int64
+	reactedEmoji   string
+	editedMsgID    int64
+	editedBody     string
+	deletedMsgID   int64
+	extraChats     map[int64]model.Chat
 	unreadWAKeys   []model.ReadMessageKey
 	waReadDoneID   int64
 	repFrom, repTo time.Time
@@ -262,10 +270,58 @@ func (f *fakeStore) DeleteSession(_ context.Context, th string) error {
 	delete(f.sessions, th)
 	return nil
 }
-func (f *fakeStore) ListChats(_ context.Context, agentID int64, q, chatType string, _ int) ([]model.ChatSummary, error) {
+func (f *fakeStore) ListChats(_ context.Context, agentID int64, q, chatType string, _ bool, unreadOnly bool, _ int) ([]model.ChatSummary, error) {
 	f.listAgentID = agentID
+	f.listUnreadOnly = unreadOnly
 	f.chatListQ = [2]string{q, chatType}
 	return nil, nil
+}
+func (f *fakeStore) MarkChatUnread(_ context.Context, chatID int64) error {
+	if chatID != f.chat.ID {
+		return model.ErrNotFound
+	}
+	f.markedUnreadID = chatID
+	return nil
+}
+func (f *fakeStore) SetMessageReaction(_ context.Context, messageID int64, _, emoji string) error {
+	if _, ok := f.messages[messageID]; !ok {
+		return model.ErrNotFound
+	}
+	f.reactedMsgID = messageID
+	f.reactedEmoji = emoji
+	return nil
+}
+func (f *fakeStore) EditOutgoingMessage(_ context.Context, messageID int64, newBody string, _ []string) error {
+	if _, ok := f.messages[messageID]; !ok {
+		return model.ErrNotFound
+	}
+	f.editedMsgID = messageID
+	f.editedBody = newBody
+	return nil
+}
+func (f *fakeStore) MarkMessageDeletedByID(_ context.Context, messageID int64) error {
+	if _, ok := f.messages[messageID]; !ok {
+		return model.ErrNotFound
+	}
+	f.deletedMsgID = messageID
+	return nil
+}
+func (f *fakeStore) UpdateChatFlags(_ context.Context, chatID int64, p model.ChatFlagsPatch) (*model.ChatFlags, error) {
+	if chatID != f.chat.ID {
+		return nil, model.ErrNotFound
+	}
+	now := time.Now()
+	out := &model.ChatFlags{ID: chatID}
+	if p.Pinned != nil && *p.Pinned {
+		out.PinnedAt = &now
+	}
+	if p.Archived != nil {
+		out.IsArchived = *p.Archived
+	}
+	if p.Muted != nil {
+		out.IsMuted = *p.Muted
+	}
+	return out, nil
 }
 func (f *fakeStore) GetSettings(context.Context) (model.AppSettings, error) {
 	if f.settings.UnreadMode == "" {
@@ -303,6 +359,9 @@ func (f *fakeStore) SearchMessages(_ context.Context, q, _ string, _ int) ([]mod
 	return f.searchHits, nil
 }
 func (f *fakeStore) GetChat(_ context.Context, id int64) (*model.Chat, error) {
+	if c, ok := f.extraChats[id]; ok {
+		return &c, nil
+	}
 	if id != f.chat.ID {
 		return nil, model.ErrNotFound
 	}
@@ -383,10 +442,17 @@ func (f *fakeStore) SaveOutgoing(_ context.Context, m gateway.Message, agentID i
 
 type fakeGateway struct {
 	sentTo, sentText string
+	sendOpts         []gateway.SendOptions
 	id               string
 	media            *gateway.MediaUpload
 	mediaErr         error
 	markedRead       []gateway.MessageKey
+	reactedKey       gateway.MessageKey
+	reactedEmoji     string
+	editedKey        gateway.MessageKey
+	editedText       string
+	deletedKey       gateway.MessageKey
+	deletedPart      string
 }
 
 func (g *fakeGateway) MarkRead(_ context.Context, keys []gateway.MessageKey) error {
@@ -404,9 +470,25 @@ func (g *fakeGateway) DownloadMedia(context.Context, gateway.MessageKey) (*gatew
 }
 
 func (g *fakeGateway) ParseWebhook([]byte) (*gateway.Event, error) { return &gateway.Event{}, nil }
-func (g *fakeGateway) SendText(_ context.Context, to, text string) (string, error) {
+func (g *fakeGateway) SendText(_ context.Context, to, text string, opts ...gateway.SendOptions) (string, error) {
 	g.sentTo, g.sentText = to, text
+	g.sendOpts = append([]gateway.SendOptions(nil), opts...)
 	return g.id, nil
+}
+
+func (g *fakeGateway) SendReaction(_ context.Context, key gateway.MessageKey, emoji string) error {
+	g.reactedKey, g.reactedEmoji = key, emoji
+	return nil
+}
+
+func (g *fakeGateway) EditMessage(_ context.Context, key gateway.MessageKey, newText string) error {
+	g.editedKey, g.editedText = key, newText
+	return nil
+}
+
+func (g *fakeGateway) DeleteMessage(_ context.Context, key gateway.MessageKey, participant string) error {
+	g.deletedKey, g.deletedPart = key, participant
+	return nil
 }
 func (g *fakeGateway) GroupName(context.Context, string) (string, error) { return "", nil }
 func (g *fakeGateway) FetchGroups(context.Context) ([]gateway.Group, error) {
@@ -1112,5 +1194,98 @@ func TestSecurityHardening(t *testing.T) {
 	ck := e.login(t)
 	if w := e.req("POST", "/api/logout", "", ck); w.Code != http.StatusForbidden {
 		t.Errorf("POST logout tanpa header CSRF harus 403, dapat %d", w.Code)
+	}
+}
+
+func TestChatFlagsPinArchiveMute(t *testing.T) {
+	e := newEnv(t)
+	ck := e.login(t)
+
+	if w := e.req("PATCH", "/api/chats/1/flags", `{}`, ck); w.Code != http.StatusBadRequest {
+		t.Errorf("patch kosong harus 400: %d", w.Code)
+	}
+	w := e.req("PATCH", "/api/chats/1/flags", `{"pinned":true,"archived":true,"muted":true}`, ck)
+	if w.Code != http.StatusOK {
+		t.Fatalf("PATCH flags gagal: %d %s", w.Code, w.Body)
+	}
+	var res model.ChatFlags
+	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.PinnedAt == nil || !res.IsArchived || !res.IsMuted {
+		t.Errorf("hasil flags tidak sesuai: %+v", res)
+	}
+	if w := e.req("GET", "/api/chats?archived=1", "", ck); w.Code != http.StatusOK {
+		t.Errorf("GET /api/chats?archived=1 gagal: %d", w.Code)
+	}
+}
+
+func TestWAWebFeatures(t *testing.T) {
+	e := newEnv(t)
+	e.gw.id = "WA_SENT_REPLY"
+	e.store.messages = map[int64]*model.Message{
+		10: {
+			ID: 10, ChatID: 1, WAMessageID: "WA10", FromMe: false, SenderJID: "6281@s.whatsapp.net",
+			Type: "text", Body: "pesan asli",
+		},
+		11: {
+			ID: 11, ChatID: 1, WAMessageID: "WA11", FromMe: true,
+			Type: "text", Body: "keluar awal",
+		},
+	}
+	e.store.extraChats = map[int64]model.Chat{
+		2: {ID: 2, JID: "62899@s.whatsapp.net", Type: "personal", Name: "Tujuan Forward"},
+	}
+	ck := e.login(t)
+
+	// 1. Filter unread & tandai belum dibaca
+	if w := e.req("GET", "/api/chats?unread=1", "", ck); w.Code != http.StatusOK || !e.store.listUnreadOnly {
+		t.Fatalf("GET /api/chats?unread=1 gagal: code=%d unreadOnly=%v", w.Code, e.store.listUnreadOnly)
+	}
+	if w := e.req("POST", "/api/chats/1/unread", `{}`, ck); w.Code != http.StatusOK || e.store.markedUnreadID != 1 {
+		t.Fatalf("POST /api/chats/1/unread gagal: code=%d id=%d", w.Code, e.store.markedUnreadID)
+	}
+
+	// 2. Kirim balasan dengan quote (reply_to_id) + mention
+	w := e.req("POST", "/api/chats/1/send", `{"text":"siap @6281","reply_to_id":10,"mentioned":["6281@s.whatsapp.net"]}`, ck)
+	if w.Code != http.StatusOK {
+		t.Fatalf("send dengan reply & mention gagal: %d %s", w.Code, w.Body)
+	}
+	if len(e.gw.sendOpts) != 1 || e.gw.sendOpts[0].Quoted == nil || e.gw.sendOpts[0].Quoted.WAMessageID != "WA10" ||
+		len(e.gw.sendOpts[0].Mentioned) != 1 || e.gw.sendOpts[0].Mentioned[0] != "6281@s.whatsapp.net" {
+		t.Fatalf("sendOpts gateway salah: %+v", e.gw.sendOpts)
+	}
+	if len(e.store.saved) == 0 || e.store.saved[len(e.store.saved)-1].Reply == nil || e.store.saved[len(e.store.saved)-1].Reply.WAID != "WA10" {
+		t.Fatalf("reply tidak tersimpan di store: %+v", e.store.saved)
+	}
+
+	// 3. Reaksi emoji
+	if w := e.req("POST", "/api/messages/10/react", `{"emoji":"👍"}`, ck); w.Code != http.StatusOK ||
+		e.gw.reactedKey.WAMessageID != "WA10" || e.store.reactedMsgID != 10 || e.store.reactedEmoji != "👍" {
+		t.Fatalf("react gagal: code=%d gw=%+v store=%d:%q", w.Code, e.gw.reactedKey, e.store.reactedMsgID, e.store.reactedEmoji)
+	}
+
+	// 4. Edit pesan terkirim (hanya from_me)
+	if w := e.req("POST", "/api/messages/10/edit", `{"text":"tidak boleh"}`, ck); w.Code != http.StatusBadRequest {
+		t.Errorf("edit pesan masuk harus 400, dapat %d", w.Code)
+	}
+	if w := e.req("POST", "/api/messages/11/edit", `{"text":"keluar revisi"}`, ck); w.Code != http.StatusOK ||
+		e.gw.editedKey.WAMessageID != "WA11" || e.gw.editedText != "keluar revisi" || e.store.editedMsgID != 11 {
+		t.Fatalf("edit pesan gagal: code=%d gw=%q store=%d", w.Code, e.gw.editedText, e.store.editedMsgID)
+	}
+
+	// 5. Hapus untuk semua (hanya from_me)
+	if w := e.req("POST", "/api/messages/10/delete", `{}`, ck); w.Code != http.StatusBadRequest {
+		t.Errorf("hapus pesan masuk harus 400, dapat %d", w.Code)
+	}
+	if w := e.req("POST", "/api/messages/11/delete", `{}`, ck); w.Code != http.StatusOK ||
+		e.gw.deletedKey.WAMessageID != "WA11" || e.store.deletedMsgID != 11 {
+		t.Fatalf("hapus pesan gagal: code=%d gw=%+v store=%d", w.Code, e.gw.deletedKey, e.store.deletedMsgID)
+	}
+
+	// 6. Teruskan pesan ke chat lain
+	if w := e.req("POST", "/api/messages/10/forward", `{"chat_ids":[2]}`, ck); w.Code != http.StatusOK ||
+		e.gw.sentTo != "62899@s.whatsapp.net" || e.gw.sentText != "pesan asli" {
+		t.Fatalf("forward gagal: code=%d to=%q text=%q body=%s", w.Code, e.gw.sentTo, e.gw.sentText, w.Body)
 	}
 }

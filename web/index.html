@@ -55,8 +55,10 @@
     </div>
     <div class="chips" role="tablist">
       <button type="button" data-tab="all" class="on">Semua</button>
+      <button type="button" data-tab="unread">Belum dibaca</button>
       <button type="button" data-tab="group">Grup</button>
       <button type="button" data-tab="personal">Personal</button>
+      <button type="button" data-tab="archived">Arsip</button>
       <button type="button" data-tab="contacts">Kontak</button>
     </div>
     <div id="ticket-filter" class="search-row" hidden>
@@ -246,6 +248,16 @@
         <button id="attach-cancel" class="icon-btn" type="button" aria-label="Batal lampiran" data-icon="close"></button>
       </div>
 
+      <div id="reply-bar" class="reply-bar" hidden>
+        <div class="reply-bar-body">
+          <div id="reply-bar-who" class="reply-bar-who"></div>
+          <div id="reply-bar-text" class="reply-bar-text"></div>
+        </div>
+        <button id="reply-cancel" class="icon-btn" type="button" aria-label="Batal balas" data-icon="close"></button>
+      </div>
+
+      <div id="mention-pop" class="mention-pop" role="listbox" hidden></div>
+
       <form id="composer">
         <button id="attach-btn" class="icon-btn" type="button" title="Lampirkan berkas" aria-label="Lampirkan" data-icon="clip"></button>
         <input id="file" type="file" hidden>
@@ -401,9 +413,54 @@
   </form>
 </dialog>
 
+<dialog id="fwd-dlg">
+  <form id="fwd-form" method="dialog">
+    <h3>Teruskan pesan ke</h3>
+    <input id="fwd-search" type="search" placeholder="Cari chat tujuan…">
+    <ul id="fwd-list" class="fwd-list"></ul>
+    <p id="fwd-error" class="error" role="alert"></p>
+    <div class="dlg-actions">
+      <button id="fwd-cancel" type="button">Batal</button>
+      <button id="fwd-ok" type="submit" class="primary">Teruskan</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="edit-dlg">
+  <form id="edit-form" method="dialog">
+    <h3>Edit pesan</h3>
+    <textarea id="edit-text" rows="4" placeholder="Ketik pesan baru"></textarea>
+    <p id="edit-error" class="error" role="alert"></p>
+    <div class="dlg-actions">
+      <button id="edit-cancel" type="button">Batal</button>
+      <button id="edit-ok" type="submit" class="primary">Simpan</button>
+    </div>
+  </form>
+</dialog>
+
 <div id="ctx-menu" class="ctx-menu" role="menu" hidden>
   <button type="button" role="menuitem" data-act="read"><span data-icon="tick2"></span><span>Tandai sudah dibaca</span></button>
+  <button type="button" role="menuitem" data-act="unread"><span data-icon="chat"></span><span>Tandai belum dibaca</span></button>
+  <button type="button" role="menuitem" data-act="pin"><span data-icon="pin"></span><span class="ctx-lbl">Sematkan chat</span></button>
+  <button type="button" role="menuitem" data-act="mute"><span data-icon="mute"></span><span class="ctx-lbl">Bisukan notifikasi</span></button>
+  <button type="button" role="menuitem" data-act="archive"><span data-icon="archive"></span><span class="ctx-lbl">Arsipkan chat</span></button>
   <button type="button" role="menuitem" data-act="info"><span data-icon="info"></span><span>Informasi</span></button>
+</div>
+<div id="msg-menu" class="ctx-menu msg-menu" role="menu" hidden>
+  <div class="rx-bar">
+    <button type="button" data-rx="👍" title="Suka">👍</button>
+    <button type="button" data-rx="❤️" title="Cinta">❤️</button>
+    <button type="button" data-rx="😂" title="Tertawa">😂</button>
+    <button type="button" data-rx="😮" title="Kaget">😮</button>
+    <button type="button" data-rx="😢" title="Sedih">😢</button>
+    <button type="button" data-rx="🙏" title="Terima kasih">🙏</button>
+  </div>
+  <button type="button" role="menuitem" data-mact="reply"><span data-icon="reply"></span><span>Balas</span></button>
+  <button type="button" role="menuitem" data-mact="copy"><span data-icon="copy"></span><span>Salin teks</span></button>
+  <button type="button" role="menuitem" data-mact="forward"><span data-icon="forward"></span><span>Teruskan</span></button>
+  <button type="button" role="menuitem" data-mact="ticket"><span data-icon="ticket"></span><span>Jadikan tiket</span></button>
+  <button type="button" role="menuitem" data-mact="edit"><span data-icon="edit"></span><span>Edit pesan</span></button>
+  <button type="button" role="menuitem" data-mact="delete" class="danger-item"><span data-icon="trash"></span><span>Hapus untuk semua</span></button>
 </div>
 <div id="toast" role="status"></div>
 <script src="/app.js"></script>

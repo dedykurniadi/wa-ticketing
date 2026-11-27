@@ -209,7 +209,7 @@ func (s *Server) handleSendMedia(w http.ResponseWriter, r *http.Request, a *mode
 		return
 	}
 
-	var caption, fileName string
+	var caption, fileName, replyToRaw, mentionedRaw string
 	var data []byte
 	for {
 		part, err := mr.NextPart()
@@ -224,6 +224,12 @@ func (s *Server) handleSendMedia(w http.ResponseWriter, r *http.Request, a *mode
 		case "caption":
 			b, _ := io.ReadAll(io.LimitReader(part, 4096))
 			caption = strings.TrimSpace(string(b))
+		case "reply_to_id":
+			b, _ := io.ReadAll(io.LimitReader(part, 32))
+			replyToRaw = strings.TrimSpace(string(b))
+		case "mentioned":
+			b, _ := io.ReadAll(io.LimitReader(part, 4096))
+			mentionedRaw = strings.TrimSpace(string(b))
 		case "file":
 			fileName = filepath.Base(strings.ReplaceAll(part.FileName(), "\\", "/"))
 			data, err = io.ReadAll(io.LimitReader(part, maxUploadBytes+1))
@@ -260,8 +266,29 @@ func (s *Server) handleSendMedia(w http.ResponseWriter, r *http.Request, a *mode
 		return
 	}
 
+	var replyToID int64
+	if replyToRaw != "" {
+		replyToID, _ = strconv.ParseInt(replyToRaw, 10, 64)
+	}
+	var mentioned []string
+	if mentionedRaw != "" {
+		var list []string
+		if strings.HasPrefix(mentionedRaw, "[") {
+			_ = json.Unmarshal([]byte(mentionedRaw), &list)
+		} else {
+			list = strings.Split(mentionedRaw, ",")
+		}
+		mentioned = parseMentionedJIDs(list)
+	}
+	quotedKey, quotedText, replyRef, rerr := s.resolveReplyTo(r.Context(), chat, replyToID)
+	if rerr != nil {
+		writeErr(w, http.StatusBadRequest, "pesan yang dibalas tidak valid")
+		return
+	}
+
 	waID, err := s.Gateway.SendMedia(r.Context(), chat.JID, gateway.MediaUpload{
 		Kind: kind, Mime: ctype, FileName: fileName, Caption: caption, Data: data,
+		Quoted: quotedKey, QuotedText: quotedText, Mentioned: mentioned,
 	})
 	if err != nil {
 		s.log().Error("kirim media gagal", "chat", id, "agent", a.Username, "err", err)
@@ -279,8 +306,8 @@ func (s *Server) handleSendMedia(w http.ResponseWriter, r *http.Request, a *mode
 	}
 	sv, err := s.Store.SaveOutgoing(r.Context(), gateway.Message{
 		ChatJID: chat.JID, ChatType: chatType, WAMessageID: waID, FromMe: true,
-		Type: kind, Body: caption, SentAt: time.Now().UTC(),
-		Raw: json.RawMessage(`{"source":"app"}`),
+		Type: kind, Body: caption, MentionedJIDs: mentioned, Reply: replyRef,
+		SentAt: time.Now().UTC(), Raw: json.RawMessage(`{"source":"app"}`),
 	}, a.ID)
 	if err != nil {
 		s.log().Error("simpan pesan keluar gagal", "chat", id, "err", err)
