@@ -37,7 +37,7 @@ services:
       # Database
       DATABASE_ENABLED: "true"
       DATABASE_PROVIDER: postgresql
-      DATABASE_CONNECTION_URI: postgresql://wa:${POSTGRES_PASSWORD}@postgres:5432/wa_ticketing?schema=public&sslmode=disable
+      DATABASE_CONNECTION_URI: postgresql://wa:${POSTGRES_PASSWORD}@postgres:5432/evolution?sslmode=disable
       DATABASE_CONNECTION_CLIENT_NAME: evolution
       DATABASE_SAVE_DATA_INSTANCE: "true"
       DATABASE_SAVE_DATA_NEW_MESSAGE: "true"
