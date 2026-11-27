@@ -1694,7 +1694,8 @@ function bubbleMeta(items, first) {
     ...endList.map((t) =>
       el('button', { class: 'tk-chip end', type: 'button', title: 'Batas akhir chat ' + t.number, onclick: () => openTicket(t.id) }, 'Akhir · ' + t.number)),
   ];
-  const edited = items.some((m) => !!m.edited_at);
+  const editedItem = items.find((m) => !!m.edited_at);
+  const edited = !!editedItem;
   const deletedItem = items.find((m) => !!m.deleted_at);
   const deleted = !!deletedItem;
   const deletedTitle = deleted && deletedItem.deleted_at
@@ -1706,7 +1707,34 @@ function bubbleMeta(items, first) {
   }, deleted ? el('span', { class: 'deleted-lbl', title: deletedTitle }, 'dihapus') : null,
      edited ? el('span', { class: 'edited-lbl' }, 'diedit') : null,
      msgTime(last.sent_at), statusTick(last));
-  return { whoEl, tks, hasTicket: tickets.length > 0, hasEnd: endList.length > 0, deleted, timeEl };
+
+  let auditEl = null;
+  if (edited || deleted) {
+    const auditRows = [];
+    const sentLabel = m0.from_me ? 'Dikirim' : 'Diterima';
+    const sentFull = state.fmt.dayMonYear.format(new Date(m0.sent_at)) + ', ' + state.fmt.timeSec.format(new Date(m0.sent_at)).replace(/\./g, ':');
+    auditRows.push(el('div', { class: 'msg-audit-row sent', title: sentFull },
+      el('span', { class: 'msg-audit-lbl' }, sentLabel + ':'),
+      el('span', { class: 'msg-audit-val' }, msgTime(m0.sent_at))
+    ));
+    if (edited && editedItem.edited_at) {
+      const editFull = state.fmt.dayMonYear.format(new Date(editedItem.edited_at)) + ', ' + state.fmt.timeSec.format(new Date(editedItem.edited_at)).replace(/\./g, ':');
+      auditRows.push(el('div', { class: 'msg-audit-row edit', title: editFull },
+        el('span', { class: 'msg-audit-lbl' }, 'Diedit:'),
+        el('span', { class: 'msg-audit-val' }, msgTime(editedItem.edited_at))
+      ));
+    }
+    if (deleted && deletedItem.deleted_at) {
+      const delFull = state.fmt.dayMonYear.format(new Date(deletedItem.deleted_at)) + ', ' + state.fmt.timeSec.format(new Date(deletedItem.deleted_at)).replace(/\./g, ':');
+      auditRows.push(el('div', { class: 'msg-audit-row del', title: delFull },
+        el('span', { class: 'msg-audit-lbl' }, 'Dihapus:'),
+        el('span', { class: 'msg-audit-val' }, msgTime(deletedItem.deleted_at))
+      ));
+    }
+    auditEl = el('div', { class: 'msg-audit' }, ...auditRows);
+  }
+
+  return { whoEl, tks, hasTicket: tickets.length > 0, hasEnd: endList.length > 0, deleted, timeEl, auditEl };
 }
 
 function buildMsgRow(items, first, bubble, extraAttrs = {}) {
@@ -1838,8 +1866,8 @@ function renderMsg(m, first) {
   const media = mediaNode(m, stickIfPinned, hl);
   const contact = !media && m.type === 'contact' ? contactNode(m.body, hl) : null;
   const label = !media && !contact ? (TYPE_LABEL[m.type] || (m.type !== 'text' ? m.type : null)) : null;
-  const visual = media && m.media.status === 'ok' && (m.media.kind === 'image' || m.media.kind === 'video') && !m.body && !quote;
-  const { whoEl, tks, hasTicket, hasEnd, deleted, timeEl } = bubbleMeta([m], first);
+  const { whoEl, tks, hasTicket, hasEnd, deleted, timeEl, auditEl } = bubbleMeta([m], first);
+  const visual = media && m.media.status === 'ok' && (m.media.kind === 'image' || m.media.kind === 'video') && !m.body && !quote && !auditEl;
   const bubble = el('div', {
     class: 'msg ' + (m.from_me ? 'out' : 'in') + (m.ctx ? ' ctx' : '') + (isUnreadMsg(m) ? ' unread' : '') + (deleted ? ' deleted' : '') + (media ? ' has-media' : '') + (visual ? ' media-only' : '') + (hasTicket ? ' has-ticket' : '') + (hasEnd ? ' end-msg' : ''),
     oncontextmenu: (e) => {
@@ -1856,6 +1884,7 @@ function renderMsg(m, first) {
     contact,
     label ? el('span', { class: 'kind' }, '[' + label.toLowerCase() + ']') : null,
     !contact && m.body ? el('span', { class: 'body' }, renderBodyText(m.body, hl, m.mentions)) : null,
+    auditEl,
     reactionsNode(m),
     timeEl,
   );
@@ -1866,7 +1895,7 @@ function renderAlbum(items, first) {
   const m0 = items[0];
   const hl = state.msgHighlight;
   const quote = quoteNode(m0, hl);
-  const { whoEl, tks, hasTicket, hasEnd, deleted, timeEl } = bubbleMeta(items, first);
+  const { whoEl, tks, hasTicket, hasEnd, deleted, timeEl, auditEl } = bubbleMeta(items, first);
   const cells = items.map((m) => {
     const media = mediaNode(m, stickIfPinned, hl);
     const label = TYPE_LABEL[m.type] || m.type;
@@ -1878,7 +1907,7 @@ function renderAlbum(items, first) {
   const grid = el('div', { class: 'album-grid' + (items.length === 3 ? ' n3' : '') }, ...cells);
   const ctxOnly = items.every((m) => m.ctx);
   const bubble = el('div', {
-    class: 'msg ' + (m0.from_me ? 'out' : 'in') + (ctxOnly ? ' ctx' : '') + (items.some(isUnreadMsg) ? ' unread' : '') + (deleted ? ' deleted' : '') + ' has-media has-album' + (!captionText && !quote ? ' media-only' : '') + (hasTicket ? ' has-ticket' : '') + (hasEnd ? ' end-msg' : ''),
+    class: 'msg ' + (m0.from_me ? 'out' : 'in') + (ctxOnly ? ' ctx' : '') + (items.some(isUnreadMsg) ? ' unread' : '') + (deleted ? ' deleted' : '') + ' has-media has-album' + (!captionText && !quote && !auditEl ? ' media-only' : '') + (hasTicket ? ' has-ticket' : '') + (hasEnd ? ' end-msg' : ''),
     oncontextmenu: (e) => {
       if (isNOC() || state.selectMode || e.target.closest('a, video, audio')) return;
       e.preventDefault();
@@ -1891,6 +1920,7 @@ function renderAlbum(items, first) {
     quote,
     grid,
     captionText ? el('span', { class: 'body' }, highlightText(captionText, hl)) : null,
+    auditEl,
     reactionsNode(m0),
     timeEl,
   );
