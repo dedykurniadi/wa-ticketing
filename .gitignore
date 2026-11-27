@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+/bin/
+/server
+*.log
+/data/
+/*.zip
+/*.db
+/*.crypt*
+/wa.key
+/xcx.png

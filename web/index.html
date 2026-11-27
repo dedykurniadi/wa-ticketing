@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>WA Tiket</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<div id="login-view" hidden>
+  <form id="login-form" class="login-card" autocomplete="on">
+    <div class="login-logo" data-icon="chat"></div>
+    <h1>WA Tiket</h1>
+    <label>Username <input name="username" autocomplete="username" required autofocus></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+    <p id="login-error" class="error" role="alert"></p>
+    <button type="submit" class="primary">Masuk</button>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <nav id="nav-rail" aria-label="Menu utama">
+    <button type="button" class="nav-btn on" data-rail="chats" title="Chat & Kontak" aria-label="Chat & Kontak" data-icon="chat"></button>
+    <button type="button" class="nav-btn" data-tab="tickets" title="Tiket" aria-label="Tiket">
+      <span data-icon="ticket"></span>
+      <span id="tk-dot" class="dot" hidden></span>
+    </button>
+    <button type="button" class="nav-btn" data-tab="services" title="Layanan" aria-label="Layanan" data-icon="service"></button>
+    <button type="button" class="nav-btn" data-tab="reports" title="Laporan" aria-label="Laporan" data-icon="report"></button>
+    <div id="nav-logo" class="nav-logo">
+      <img src="/logo.png" alt="Logo">
+    </div>
+  </nav>
+  <aside id="sidebar">
+    <header class="side-head">
+      <div id="me-avatar" class="avatar" aria-hidden="true"></div>
+      <strong id="me-name"></strong>
+      <span class="grow"></span>
+      <button id="theme-btn" class="icon-btn" type="button" title="Ubah tema terang/gelap" aria-label="Ubah tema" data-icon="theme"></button>
+      <button id="settings-btn" class="icon-btn" type="button" title="Pengaturan" aria-label="Pengaturan" data-icon="gear" hidden></button>
+      <button id="sync" class="icon-btn" type="button" title="Sinkron grup, anggota, kontak, dan foto dari WhatsApp" aria-label="Sinkron" data-icon="refresh"></button>
+      <button id="logout" class="icon-btn" type="button" title="Keluar" aria-label="Keluar" data-icon="logout"></button>
+    </header>
+    <div id="ws-status" class="ws-status" role="status" hidden>
+      <span id="ws-status-text">Koneksi terputus, menyambungkan ulang…</span>
+      <button id="ws-retry" type="button" class="link-btn">Coba lagi</button>
+    </div>
+    <div class="search-row">
+      <div class="search-box">
+        <span data-icon="search"></span>
+        <input id="search" type="search" placeholder="Cari chat atau pesan" aria-label="Cari">
+      </div>
+    </div>
+    <div class="chips" role="tablist">
+      <button type="button" data-tab="all" class="on">Semua</button>
+      <button type="button" data-tab="group">Grup</button>
+      <button type="button" data-tab="personal">Personal</button>
+      <button type="button" data-tab="contacts">Kontak</button>
+    </div>
+    <div id="ticket-filter" class="search-row" hidden>
+      <select id="ticket-status" aria-label="Filter status tiket">
+        <option value="active">Aktif (open, diproses, eskalasi)</option>
+        <option value="">Semua status</option>
+        <option value="open">Open</option>
+        <option value="in_progress">Diproses</option>
+        <option value="escalated">Eskalasi NOC</option>
+        <option value="resolved">Selesai</option>
+        <option value="closed">Ditutup</option>
+      </select>
+      <div class="ticket-filters-sub">
+        <select id="ticket-prio" aria-label="Filter prioritas tiket">
+          <option value="">Semua prioritas</option>
+          <option value="urgent">Mendesak</option>
+          <option value="high">Tinggi</option>
+          <option value="normal">Normal</option>
+          <option value="low">Rendah</option>
+        </select>
+        <select id="ticket-mine" aria-label="Filter penanggung jawab tiket">
+          <option value="">Semua tiket</option>
+          <option value="mine">Milik saya</option>
+        </select>
+      </div>
+    </div>
+    <div id="service-actions" class="search-row svc-actions" hidden>
+      <label class="check"><input id="svc-inactive" type="checkbox"> Tampilkan nonaktif</label>
+      <span class="grow"></span>
+      <button id="svc-import" type="button">Impor CSV</button>
+      <button id="svc-new" type="button" class="primary">+ Layanan</button>
+    </div>
+    <ul id="chat-list" class="rows"></ul>
+    <ul id="service-list" class="rows" hidden></ul>
+    <ul id="contact-list" class="rows" hidden></ul>
+    <ul id="ticket-list" class="rows" hidden></ul>
+  </aside>
+
+  <main id="main">
+    <div id="empty">
+      <div class="empty-icon" data-icon="chat"></div>
+      <h2>WA Tiket</h2>
+      <p>Pilih chat di sebelah kiri untuk mulai.</p>
+    </div>
+
+    <section id="report" hidden>
+      <header class="rp-head">
+        <button id="rp-back" type="button" class="icon-btn" aria-label="Kembali">←</button>
+        <h2>Laporan tiket</h2>
+        <span class="grow"></span>
+        <button id="rp-csv" type="button">Unduh CSV</button>
+      </header>
+      <div class="rp-controls">
+        <div class="seg" id="rp-presets">
+          <button type="button" data-p="today">Hari ini</button>
+          <button type="button" data-p="7">7 hari</button>
+          <button type="button" data-p="30" class="on">30 hari</button>
+          <button type="button" data-p="month">Bulan ini</button>
+        </div>
+        <label>Dari <input id="rp-from" type="date"></label>
+        <label>Sampai <input id="rp-to" type="date"></label>
+      </div>
+      <div id="rp-body"></div>
+    </section>
+
+    <section id="services-page" hidden>
+      <header class="rp-head svc-page-head">
+        <button id="svc-page-back" type="button" class="icon-btn" aria-label="Kembali">←</button>
+        <button id="svc-return-chat" type="button" class="sec-btn" hidden>← Kembali ke chat</button>
+        <h2 id="svc-page-title">Layanan</h2>
+        <span class="grow"></span>
+        <button id="svc-page-import" type="button" class="sec-btn">Impor CSV</button>
+        <button id="svc-page-new" type="button">+ Layanan</button>
+      </header>
+      <div id="svc-page-body">
+        <div id="svc-overview"></div>
+        <div id="svc-form-wrap" class="svc-panel" hidden>
+          <div class="svc-panel-head">
+            <h3 id="sdlg-title">Layanan</h3>
+            <button id="s-back-list" type="button" class="link-btn">← Daftar layanan</button>
+          </div>
+          <form id="sform">
+            <div class="two">
+              <label>Pelanggan <input id="s-customer" maxlength="200" autocomplete="off" list="s-customers"></label>
+              <label>ID layanan / sirkuit <input id="s-code" maxlength="200" autocomplete="off"></label>
+            </div>
+            <datalist id="s-customers"></datalist>
+            <div class="two">
+              <label>Jenis <input id="s-kind" maxlength="200" placeholder="Dedicated, Broadband, VPN…"></label>
+              <label>Bandwidth <input id="s-bw" maxlength="200" placeholder="100 Mbps"></label>
+            </div>
+            <label>Lokasi <input id="s-loc" maxlength="200"></label>
+            <div class="two">
+              <label>IP <input id="s-ip" maxlength="200"></label>
+              <label>Perangkat <input id="s-dev" maxlength="200"></label>
+            </div>
+            <div class="two">
+              <label>PIC pelanggan <input id="s-pic" maxlength="200"></label>
+              <label>Telepon PIC <input id="s-picphone" maxlength="200"></label>
+            </div>
+            <label>Catatan <textarea id="s-notes" rows="3" maxlength="1000"></textarea></label>
+            <label class="check"><input id="s-active" type="checkbox" checked> Aktif</label>
+            <p id="s-error" class="error" role="alert"></p>
+            <div class="dlg-actions">
+              <button id="s-cancel" type="button">Batal</button>
+              <button id="s-ok" type="submit" class="primary">Simpan</button>
+            </div>
+          </form>
+        </div>
+        <div id="svc-import-wrap" class="svc-panel" hidden>
+          <div class="svc-panel-head">
+            <h3>Impor layanan dari CSV</h3>
+            <button id="i-back-list" type="button" class="link-btn">← Daftar layanan</button>
+          </div>
+          <p class="hint">Kolom wajib: <b>customer</b> (atau pelanggan) dan <b>code</b> (atau id_layanan). Opsional: kind/jenis, bandwidth, location/lokasi, ip, device/perangkat, notes/catatan, pic_name, pic_phone, aktif. Pemisah koma atau titik koma, UTF-8. ID layanan yang sudah ada akan diperbarui.</p>
+          <input id="i-file" type="file" accept=".csv,text/csv,text/plain">
+          <div id="i-result"></div>
+          <div class="dlg-actions">
+            <button id="i-close" type="button">Batal</button>
+            <button id="i-check" type="button">Periksa dulu</button>
+            <button id="i-run" type="button" class="primary" disabled>Impor</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="chat" hidden>
+      <header id="chat-head">
+        <button id="back" class="icon-btn" type="button" aria-label="Kembali" data-icon="back"></button>
+        <div id="head-avatar" class="avatar"></div>
+        <div class="titles">
+          <div id="chat-title"></div>
+          <div id="chat-sub"></div>
+        </div>
+        <button id="msg-search-btn" class="icon-btn" type="button" title="Cari pesan dalam chat (Ctrl+F)" aria-label="Cari pesan" data-icon="search"></button>
+        <button id="select-btn" class="icon-btn" type="button" title="Pilih beberapa pesan untuk tiket" aria-label="Pilih pesan" data-icon="check"></button>
+        <button id="analyze" class="icon-btn txt" type="button" title="Analisa percakapan (sesuai filter) dengan AI" aria-label="Analisa AI" hidden>AI</button>
+        <button id="export" class="icon-btn" type="button" title="Salin percakapan (sesuai filter) sebagai teks untuk AI" aria-label="Salin untuk AI" data-icon="copy"></button>
+        <button id="info-btn" class="icon-btn" type="button" title="Info grup / kontak" aria-label="Info" data-icon="info"></button>
+      </header>
+
+      <div id="svc-bar" hidden>
+        <div class="svc-left">
+          <div id="svc-chips"></div>
+          <button id="svc-link" type="button">Tautkan</button>
+        </div>
+        <button id="filter-btn" class="icon-btn" type="button" title="Filter tanggal" aria-label="Filter tanggal" data-icon="calendar"></button>
+      </div>
+      <div id="ro-banner" class="ro-banner" hidden></div>
+
+      <div id="msg-search-bar" class="msg-search-bar" hidden>
+        <div class="msg-search-row">
+          <div class="search-box grow">
+            <span data-icon="search"></span>
+            <input id="msg-search-input" type="search" placeholder="Cari isi pesan…">
+          </div>
+          <span id="msg-search-count" class="hint"></span>
+          <button id="msg-search-prev" class="icon-btn" type="button" title="Lebih lama" aria-label="Hasil sebelumnya" data-icon="up" disabled></button>
+          <button id="msg-search-next" class="icon-btn" type="button" title="Lebih baru" aria-label="Hasil berikutnya" data-icon="down" disabled></button>
+          <button id="msg-search-close" class="icon-btn" type="button" title="Tutup pencarian" aria-label="Tutup" data-icon="close"></button>
+        </div>
+        <ul id="msg-search-results" class="msg-search-results" hidden></ul>
+      </div>
+
+      <div id="cal-panel" class="cal-panel" hidden></div>
+
+      <div id="messages" aria-live="polite"></div>
+
+      <button id="scroll-bottom" class="scroll-bottom" type="button" title="Ke pesan terbaru" aria-label="Ke pesan terbaru" hidden>
+        <span data-icon="down"></span><span id="new-msg-dot" class="dot" hidden>0</span>
+      </button>
+
+      <div id="select-bar" class="select-bar" hidden>
+        <span id="select-count">0 pesan dipilih</span>
+        <span class="grow"></span>
+        <button id="select-cancel" type="button">Batal</button>
+        <button id="select-ticket" type="button" class="primary">Jadikan tiket</button>
+      </div>
+
+      <div id="attach-bar" hidden>
+        <div id="attach-preview"></div>
+        <div class="attach-meta">
+          <div id="attach-name"></div>
+          <div id="attach-size"></div>
+        </div>
+        <span id="attach-status" class="attach-status" hidden><span class="spin"></span> Mengirim…</span>
+        <button id="attach-cancel" class="icon-btn" type="button" aria-label="Batal lampiran" data-icon="close"></button>
+      </div>
+
+      <form id="composer">
+        <button id="attach-btn" class="icon-btn" type="button" title="Lampirkan berkas" aria-label="Lampirkan" data-icon="clip"></button>
+        <input id="file" type="file" hidden>
+        <textarea id="text" rows="1" placeholder="Ketik pesan"></textarea>
+        <button id="send" class="icon-btn send" type="submit" aria-label="Kirim" data-icon="send"></button>
+      </form>
+      <div id="drop" hidden>Lepas berkas di sini untuk mengirim</div>
+    </section>
+
+    <aside id="info" hidden>
+      <div class="info-head">
+        <button id="info-close" class="icon-btn" type="button" aria-label="Tutup" data-icon="close"></button>
+        <strong id="info-title">Info</strong>
+      </div>
+      <div id="info-body"></div>
+    </aside>
+  </main>
+</div>
+
+<div id="lightbox" hidden>
+  <div class="lb-bar">
+    <button id="lb-zoom" class="icon-btn" type="button" title="Ukuran asli (100%)" aria-label="Zoom 100%" data-icon="zoom"></button>
+    <a id="lb-dl" class="icon-btn" download title="Unduh gambar asli" aria-label="Unduh" data-icon="download"></a>
+    <button id="lb-close" class="icon-btn" type="button" title="Tutup" aria-label="Tutup" data-icon="close"></button>
+  </div>
+  <div id="lb-spin" class="spin lb-spin" hidden></div>
+  <img id="lb-img" alt="">
+  <iframe id="lb-pdf" class="lb-pdf" title="Pratinjau PDF" hidden></iframe>
+</div>
+
+<dialog id="tdlg">
+  <form id="tform" method="dialog">
+    <h3 id="tdlg-title">Jadikan tiket</h3>
+    <blockquote id="tdlg-quote"></blockquote>
+    <div class="seg" id="tdlg-mode">
+      <button type="button" data-mode="new" class="on">Tiket baru</button>
+      <button type="button" data-mode="link">Tautkan ke tiket ada</button>
+    </div>
+    <div id="tdlg-new">
+      <label>Judul <input id="t-title" maxlength="200" autocomplete="off"></label>
+      <div class="two">
+        <label>Prioritas
+          <select id="t-priority">
+            <option value="low">Rendah</option><option value="normal" selected>Normal</option>
+            <option value="high">Tinggi</option><option value="urgent">Mendesak</option>
+          </select></label>
+        <label>Kategori <select id="t-category"></select></label>
+      </div>
+      <label>Catatan <textarea id="t-desc" rows="3" maxlength="4000" placeholder="Opsional"></textarea></label>
+      <div id="t-svc-wrap" hidden>
+        <div class="sec-title">Layanan yang bermasalah</div>
+        <div id="t-services"></div>
+        <p class="hint">Layanan ditautkan ke chat ini lewat tombol "Tautkan layanan" di header chat.</p>
+      </div>
+    </div>
+    <div id="tdlg-link" hidden>
+      <label>Tiket <select id="t-existing"></select></label>
+      <p id="t-existing-empty" class="hint" hidden>Belum ada tiket aktif di chat ini.</p>
+    </div>
+    <p id="tdlg-error" class="error" role="alert"></p>
+    <div class="dlg-actions">
+      <button id="tdlg-cancel" type="button">Batal</button>
+      <button id="tdlg-ok" type="submit" class="primary">Buat tiket</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="adlg">
+  <h3>Analisa AI</h3>
+  <p class="hint" id="a-scope"></p>
+  <label class="a-focus">Fokus (opsional)
+    <input id="a-focus" maxlength="500" placeholder="mis. apa penyebab gangguan dan siapa yang menangani?">
+  </label>
+  <p class="hint">Isi percakapan pada rentang ini dikirim ke layanan AI eksternal. Hasil bisa keliru, periksa kembali.</p>
+  <div id="a-result" class="a-result" hidden></div>
+  <p id="a-error" class="error" role="alert"></p>
+  <div class="dlg-actions">
+    <button id="a-close" type="button">Tutup</button>
+    <button id="a-copy" type="button" hidden>Salin</button>
+    <button id="a-run" type="button" class="primary">Analisa</button>
+  </div>
+</dialog>
+
+<dialog id="ldlg">
+  <h3 id="ldlg-title">Tautkan layanan</h3>
+  <input id="l-search" type="search" placeholder="Cari ID layanan, pelanggan, lokasi, IP" autocomplete="off">
+  <ul id="l-list" class="rows"></ul>
+  <div class="dlg-actions"><button id="l-close" type="button" class="primary">Selesai</button></div>
+</dialog>
+
+<dialog id="cdlg">
+  <form id="cform" method="dialog">
+    <h3 id="cdlg-title">Tandai akhir chat tiket</h3>
+    <p class="hint">Pilih pesan terakhir yang menjadi batas pantauan tim NOC untuk tiket ini (mis. pesan konfirmasi selesai dari pelanggan).</p>
+    <div id="cdlg-list" class="cdlg-list"></div>
+    <label id="cdlg-note-wrap">Catatan penyelesaian (opsional)
+      <input id="cdlg-note" maxlength="2000" placeholder="Ringkasan penyelesaian…">
+    </label>
+    <p id="cdlg-error" class="error" role="alert"></p>
+    <div class="dlg-actions">
+      <button id="cdlg-cancel" type="button">Batal</button>
+      <button id="cdlg-ok" type="submit" class="primary">Simpan</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="edlg">
+  <form id="eform" method="dialog">
+    <h3>Eskalasi ke NOC</h3>
+    <label>Pengecekan dasar yang sudah dilakukan helpdesk
+      <textarea id="e-note" rows="5" maxlength="2000" placeholder="Mis. restart ONT, cek kabel/lampu LOS, ping gateway, cek tagihan aktif…"></textarea>
+    </label>
+    <p class="hint">Catatan ini menjadi pesan pertama di chat privat tiket dan tercatat di riwayat.</p>
+    <p id="e-error" class="error" role="alert"></p>
+    <div class="dlg-actions">
+      <button id="e-cancel" type="button">Batal</button>
+      <button id="e-ok" type="submit" class="primary">Eskalasi</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg">
+  <p id="dlg-note">Salin teks di bawah (clipboard otomatis hanya jalan di HTTPS atau localhost).</p>
+  <textarea id="dlg-text" readonly></textarea>
+  <div class="dlg-actions">
+    <button id="dlg-copy" type="button">Salin</button>
+    <button id="dlg-close" type="button" class="primary">Tutup</button>
+  </div>
+</dialog>
+
+<dialog id="setdlg">
+  <form id="setform" method="dialog">
+    <h3>Pengaturan Sistem</h3>
+    <label>Mode pesan belum dibaca (unread)
+      <select id="set-unread">
+        <option value="shared">Shared tim (dibaca 1 CS = terbaca semua CS)</option>
+        <option value="per_agent">Per agen (masing-masing CS punya hitungan sendiri)</option>
+      </select>
+    </label>
+    <label>Kirim tanda dibaca (centang biru) ke WhatsApp pelanggan
+      <select id="set-receipt">
+        <option value="on_reply">Saat CS membalas pesan (disarankan)</option>
+        <option value="on_open">Otomatis saat CS membuka chat</option>
+        <option value="off">Nonaktif (jangan kirim centang biru ke WA)</option>
+      </select>
+    </label>
+    <p id="set-send-note" class="hint" hidden>Catatan: <code>SEND_ENABLED</code> sedang nonaktif, jadi pengiriman centang biru ke WhatsApp ikut ditahan untuk pengaman.</p>
+    <p id="set-error" class="error" role="alert"></p>
+    <div class="dlg-actions">
+      <button id="set-cancel" type="button">Batal</button>
+      <button id="set-ok" type="submit" class="primary">Simpan</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="ctx-menu" class="ctx-menu" role="menu" hidden>
+  <button type="button" role="menuitem" data-act="read"><span data-icon="tick2"></span><span>Tandai sudah dibaca</span></button>
+  <button type="button" role="menuitem" data-act="info"><span data-icon="info"></span><span>Informasi</span></button>
+</div>
+<div id="toast" role="status"></div>
+<script src="/app.js"></script>
+</body>
+</html>

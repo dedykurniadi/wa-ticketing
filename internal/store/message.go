@@ -1,0 +1,383 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"wa-ticketing/internal/gateway"
+	"wa-ticketing/internal/model"
+)
+
+// SaveMessage menyimpan pesan dari webhook (chat di-upsert dalam satu transaksi).
+// Aman dipanggil ulang untuk pesan yang sama: Inserted=false untuk duplikat.
+func (s *Store) SaveMessage(ctx context.Context, m gateway.Message) (model.SavedMessage, error) {
+	return s.save(ctx, m, nil)
+}
+
+// SaveOutgoing menyimpan pesan yang dikirim agent lewat aplikasi. Jika webhook
+// sudah lebih dulu menyimpan pesan yang sama, agent_id dilengkapi.
+func (s *Store) SaveOutgoing(ctx context.Context, m gateway.Message, agentID int64) (model.SavedMessage, error) {
+	return s.save(ctx, m, &agentID)
+}
+
+func (s *Store) save(ctx context.Context, m gateway.Message, agentID *int64) (model.SavedMessage, error) {
+	var out model.SavedMessage
+
+	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return out, fmt.Errorf("mulai transaksi: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var chatName *string
+	err = tx.QueryRow(ctx, `
+		INSERT INTO chats (jid, type, name, last_message_at)
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (jid) DO UPDATE SET
+			name            = COALESCE(EXCLUDED.name, chats.name),
+			last_message_at = GREATEST(chats.last_message_at, EXCLUDED.last_message_at),
+			updated_at      = now()
+		RETURNING id, name`,
+		m.ChatJID, string(m.ChatType), nullable(m.ChatName), m.SentAt,
+	).Scan(&out.ChatID, &chatName)
+	if err != nil {
+		return out, fmt.Errorf("upsert chat: %w", err)
+	}
+	if m.SenderJID != "" && m.SenderName != "" {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO contacts (jid, phone, push_name) VALUES ($1, $2, $3)
+			ON CONFLICT (jid) DO UPDATE SET push_name = EXCLUDED.push_name, updated_at = now()`,
+			m.SenderJID, nullable(gateway.PhoneFromJID(m.SenderJID)), m.SenderName); err != nil {
+			return out, fmt.Errorf("simpan kontak pengirim: %w", err)
+		}
+	}
+	out.ChatJID = m.ChatJID
+	out.ChatType = string(m.ChatType)
+	if chatName != nil {
+		out.ChatName = *chatName
+	}
+
+	if m.Edit != nil {
+		if err := upsertAliases(ctx, tx, m.Aliases); err != nil {
+			return out, err
+		}
+		tid, edited, err := applyMessageEditTx(ctx, tx, out.ChatID, m.SentAt, m.Edit)
+		if err != nil {
+			return out, err
+		}
+		out.ID = tid
+		out.Edited = edited
+		if err := tx.Commit(ctx); err != nil {
+			return out, fmt.Errorf("commit edit: %w", err)
+		}
+		return out, nil
+	}
+	if m.DeleteTargetWAID != "" {
+		if err := upsertAliases(ctx, tx, m.Aliases); err != nil {
+			return out, err
+		}
+		tid, deleted, err := markMessageDeletedTx(ctx, tx, out.ChatID, m.DeleteTargetWAID, m.SentAt)
+		if err != nil {
+			return out, err
+		}
+		out.ID = tid
+		out.Deleted = deleted
+		if err := tx.Commit(ctx); err != nil {
+			return out, fmt.Errorf("commit delete: %w", err)
+		}
+		return out, nil
+	}
+
+	waStatus := m.WAStatus
+	if agentID != nil && waStatus < 1 {
+		waStatus = 1
+	}
+	var replyWAID, replySenderJID, replyType, replyBody string
+	if m.Reply != nil {
+		replyWAID = m.Reply.WAID
+		replySenderJID = m.Reply.SenderJID
+		replyType = m.Reply.Type
+		replyBody = m.Reply.Body
+	}
+
+	err = tx.QueryRow(ctx, `
+		INSERT INTO messages
+			(chat_id, wa_message_id, from_me, sender_jid, sender_name, msg_type, body, album_id, mentioned_jids, reply_to_wa_id, reply_sender_jid, reply_type, reply_body, wa_status, sent_at, raw, agent_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16::jsonb, $17)
+		ON CONFLICT (chat_id, wa_message_id) DO UPDATE SET
+			agent_id         = COALESCE(messages.agent_id, EXCLUDED.agent_id),
+			album_id         = COALESCE(messages.album_id, EXCLUDED.album_id),
+			mentioned_jids   = CASE WHEN cardinality(EXCLUDED.mentioned_jids) > 0 THEN EXCLUDED.mentioned_jids ELSE messages.mentioned_jids END,
+			reply_to_wa_id   = COALESCE(messages.reply_to_wa_id, EXCLUDED.reply_to_wa_id),
+			reply_sender_jid = COALESCE(messages.reply_sender_jid, EXCLUDED.reply_sender_jid),
+			reply_type       = COALESCE(messages.reply_type, EXCLUDED.reply_type),
+			reply_body       = COALESCE(messages.reply_body, EXCLUDED.reply_body),
+			wa_status        = GREATEST(messages.wa_status, EXCLUDED.wa_status)
+		RETURNING id, (xmax = 0)`,
+		out.ChatID, m.WAMessageID, m.FromMe, nullable(m.SenderJID), nullable(m.SenderName),
+		m.Type, m.Body, nullable(m.AlbumID), nonNilStrings(m.MentionedJIDs),
+		nullable(replyWAID), nullable(replySenderJID), nullable(replyType), nullable(replyBody),
+		waStatus, m.SentAt, string(m.Raw), agentID,
+	).Scan(&out.ID, &out.Inserted)
+	if err != nil {
+		return out, fmt.Errorf("simpan pesan: %w", err)
+	}
+	if err := upsertAliases(ctx, tx, m.Aliases); err != nil {
+		return out, err
+	}
+
+	if out.Inserted && agentID == nil && isMediaType(m.Type) {
+		tag, err := tx.Exec(ctx, `
+			INSERT INTO media (message_id, kind, status) VALUES ($1, $2, 'pending')
+			ON CONFLICT (message_id) DO NOTHING`, out.ID, m.Type)
+		if err != nil {
+			return out, fmt.Errorf("antrekan media: %w", err)
+		}
+		out.MediaPending = tag.RowsAffected() > 0
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return out, fmt.Errorf("commit: %w", err)
+	}
+	return out, nil
+}
+
+func nullable(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func nonNilStrings(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+// UpsertAliases menyimpan pemetaan JID @lid -> @s.whatsapp.net ke tabel jid_aliases.
+func (s *Store) UpsertAliases(ctx context.Context, aliases []gateway.JIDAlias) error {
+	if len(aliases) == 0 {
+		return nil
+	}
+	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := upsertAliases(ctx, tx, aliases); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func upsertAliases(ctx context.Context, tx pgx.Tx, aliases []gateway.JIDAlias) error {
+	if len(aliases) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool, len(aliases))
+	lids := make([]string, 0, len(aliases))
+	phones := make([]string, 0, len(aliases))
+	for _, a := range aliases {
+		if a.LID == "" || a.Phone == "" || seen[a.LID] {
+			continue
+		}
+		seen[a.LID] = true
+		lids = append(lids, a.LID)
+		phones = append(phones, a.Phone)
+	}
+	if len(lids) == 0 {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO jid_aliases (lid_jid, phone_jid)
+		SELECT t.lid, t.phone FROM unnest($1::text[], $2::text[]) AS t(lid, phone)
+		ON CONFLICT (lid_jid) DO UPDATE SET phone_jid = EXCLUDED.phone_jid, updated_at = now()`,
+		lids, phones); err != nil {
+		return fmt.Errorf("simpan alias lid: %w", err)
+	}
+	return nil
+}
+
+func isMediaType(t string) bool {
+	switch t {
+	case "image", "video", "audio", "document", "sticker":
+		return true
+	}
+	return false
+}
+
+func applyMessageEditTx(ctx context.Context, tx pgx.Tx, chatID int64, editAt time.Time, edit *gateway.MessageEdit) (targetID int64, changed bool, err error) {
+	if edit == nil || edit.TargetWAID == "" {
+		return 0, false, nil
+	}
+	var targetBody string
+	var targetRaw json.RawMessage
+	var targetEditedAt *time.Time
+	err = tx.QueryRow(ctx, `
+		SELECT id, body, raw, edited_at
+		FROM messages
+		WHERE chat_id = $1 AND wa_message_id = $2
+		FOR UPDATE`, chatID, edit.TargetWAID).Scan(&targetID, &targetBody, &targetRaw, &targetEditedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, fmt.Errorf("cari target edit: %w", err)
+	}
+
+	var newBody string
+	var newMentions []string
+	if edit.HasBody {
+		newBody, newMentions = edit.Body, edit.MentionedJIDs
+	} else {
+		secret, targetJIDs := gateway.ExtractTargetSecret(targetRaw)
+		var derr error
+		newBody, newMentions, derr = gateway.DecryptSecretEdit(secret, targetJIDs, edit)
+		if derr != nil {
+			return 0, false, nil
+		}
+	}
+	if targetEditedAt != nil && !editAt.After(*targetEditedAt) && targetBody == newBody {
+		return targetID, false, nil
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE messages
+		SET body           = $2,
+		    mentioned_jids = CASE WHEN cardinality($3::text[]) > 0 THEN $3 ELSE mentioned_jids END,
+		    edited_at      = GREATEST(COALESCE(edited_at, $4), $4)
+		WHERE id = $1`,
+		targetID, newBody, nonNilStrings(newMentions), editAt,
+	); err != nil {
+		return 0, false, fmt.Errorf("perbarui pesan edit: %w", err)
+	}
+	return targetID, true, nil
+}
+
+func markMessageDeletedTx(ctx context.Context, tx pgx.Tx, chatID int64, targetWAID string, deletedAt time.Time) (targetID int64, changed bool, err error) {
+	if targetWAID == "" {
+		return 0, false, nil
+	}
+	if deletedAt.IsZero() {
+		deletedAt = time.Now().UTC()
+	}
+	err = tx.QueryRow(ctx, `
+		UPDATE messages
+		SET deleted_at = COALESCE(deleted_at, $3)
+		WHERE chat_id = $1 AND wa_message_id = $2 AND deleted_at IS NULL
+		RETURNING id`, chatID, targetWAID, deletedAt).Scan(&targetID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, fmt.Errorf("tandai pesan dihapus: %w", err)
+	}
+	return targetID, true, nil
+}
+
+// MarkMessageDeleted menandai pesan yang dihapus di WhatsApp tanpa menghapus isi pesannya.
+func (s *Store) MarkMessageDeleted(ctx context.Context, chatJID, waMessageID string, deletedAt time.Time) (chatID, messageID int64, changed bool, err error) {
+	if waMessageID == "" {
+		return 0, 0, false, nil
+	}
+	if deletedAt.IsZero() {
+		deletedAt = time.Now().UTC()
+	}
+	if chatJID == "" {
+		err = s.Pool.QueryRow(ctx, `
+			UPDATE messages
+			SET deleted_at = COALESCE(deleted_at, $2)
+			WHERE wa_message_id = $1 AND deleted_at IS NULL
+			RETURNING chat_id, id`, waMessageID, deletedAt).Scan(&chatID, &messageID)
+	} else {
+		err = s.Pool.QueryRow(ctx, `
+			UPDATE messages m
+			SET deleted_at = COALESCE(m.deleted_at, $3)
+			FROM chats c
+			WHERE c.id = m.chat_id
+			  AND (c.jid = $1 OR EXISTS (SELECT 1 FROM jid_aliases ja WHERE ja.lid_jid = $1 AND ja.phone_jid = c.jid))
+			  AND m.wa_message_id = $2
+			  AND m.deleted_at IS NULL
+			RETURNING m.chat_id, m.id`, chatJID, waMessageID, deletedAt).Scan(&chatID, &messageID)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, 0, false, nil
+	}
+	if err != nil {
+		return 0, 0, false, fmt.Errorf("tandai pesan dihapus: %w", err)
+	}
+	return chatID, messageID, true, nil
+}
+
+// ApplyPendingSecretEdits memproses pesan secretEncryptedMessage yang terlanjur tersimpan
+// di DB sebelum dukungan dekripsi edit aktif, memperbarui pesan asli lalu membersihkan baris editnya.
+func (s *Store) ApplyPendingSecretEdits(ctx context.Context) (applied, removed int, err error) {
+	type pendingEdit struct {
+		id     int64
+		chatID int64
+		raw    json.RawMessage
+	}
+	rows, err := s.Pool.Query(ctx, `
+		SELECT id, chat_id, raw
+		FROM messages
+		WHERE msg_type = 'secretEncryptedMessage' OR raw->'message' ? 'secretEncryptedMessage'
+		ORDER BY id ASC`)
+	if err != nil {
+		return 0, 0, fmt.Errorf("daftar secret edit: %w", err)
+	}
+	var list []pendingEdit
+	for rows.Next() {
+		var p pendingEdit
+		if err := rows.Scan(&p.id, &p.chatID, &p.raw); err != nil {
+			rows.Close()
+			return 0, 0, err
+		}
+		list = append(list, p)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return 0, 0, err
+	}
+	rows.Close()
+
+	for _, p := range list {
+		_, sentAt, edit, ok := gateway.ParseSecretEdit(p.raw)
+		if !ok {
+			continue
+		}
+		tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{})
+		if err != nil {
+			return applied, removed, err
+		}
+		tid, changed, err := applyMessageEditTx(ctx, tx, p.chatID, sentAt, edit)
+		if err != nil {
+			_ = tx.Rollback(ctx)
+			return applied, removed, err
+		}
+		if changed {
+			applied++
+		}
+		if tid > 0 {
+			if tag, derr := tx.Exec(ctx, `
+				DELETE FROM messages m
+				WHERE m.id = $1
+				  AND NOT EXISTS (SELECT 1 FROM ticket_messages tm WHERE tm.message_id = m.id)
+				  AND NOT EXISTS (SELECT 1 FROM tickets t WHERE t.end_message_id = m.id)`, p.id); derr != nil {
+				_ = tx.Rollback(ctx)
+				return applied, removed, derr
+			} else if tag.RowsAffected() > 0 {
+				removed++
+			}
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return applied, removed, err
+		}
+	}
+	return applied, removed, nil
+}
