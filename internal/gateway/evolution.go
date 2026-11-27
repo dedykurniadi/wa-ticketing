@@ -47,10 +47,12 @@ type upsertData struct {
 	Key struct {
 		RemoteJID      string `json:"remoteJid"`
 		RemoteJIDAlt   string `json:"remoteJidAlt"`
+		SenderPN       string `json:"senderPn"`
 		FromMe         bool   `json:"fromMe"`
 		ID             string `json:"id"`
 		Participant    string `json:"participant"`
 		ParticipantAlt string `json:"participantAlt"`
+		ParticipantPN  string `json:"participantPn"`
 	} `json:"key"`
 	PushName         string                     `json:"pushName"`
 	Message          map[string]json.RawMessage `json:"message"`
@@ -408,7 +410,11 @@ func parseUpsert(raw json.RawMessage) (Message, bool, error) {
 		return Message{}, false, nil
 	}
 
-	chatJID := preferPhoneJID(d.Key.RemoteJID, d.Key.RemoteJIDAlt)
+	altJID := d.Key.RemoteJIDAlt
+	if altJID == "" && strings.HasSuffix(d.Key.RemoteJID, "@lid") && strings.HasSuffix(d.Key.SenderPN, "@s.whatsapp.net") {
+		altJID = d.Key.SenderPN
+	}
+	chatJID := preferPhoneJID(d.Key.RemoteJID, altJID)
 	chatType, ok := classifyJID(chatJID)
 	if !ok {
 		return Message{}, false, nil
@@ -424,9 +430,14 @@ func parseUpsert(raw json.RawMessage) (Message, bool, error) {
 			WAMessageID: d.Key.ID,
 			FromMe:      d.Key.FromMe,
 			Edit:        edit,
-			Aliases:     extractAliases([2]string{d.Key.RemoteJID, d.Key.RemoteJIDAlt}, [2]string{d.Key.Participant, d.Key.ParticipantAlt}),
-			SentAt:      toTime(int64(d.MessageTimestamp)),
-			Raw:         append(json.RawMessage(nil), raw...),
+			Aliases: extractAliases(
+				[2]string{d.Key.RemoteJID, d.Key.RemoteJIDAlt},
+				[2]string{d.Key.RemoteJID, d.Key.SenderPN},
+				[2]string{d.Key.Participant, d.Key.ParticipantAlt},
+				[2]string{d.Key.Participant, d.Key.ParticipantPN},
+			),
+			SentAt: toTime(int64(d.MessageTimestamp)),
+			Raw:    append(json.RawMessage(nil), raw...),
 		}, true, nil
 	}
 	if targetID, isRevoke := extractRevoke(d); isRevoke {
@@ -481,17 +492,26 @@ func parseUpsert(raw json.RawMessage) (Message, bool, error) {
 		Body:          body,
 		AlbumID:       extractAlbumID(d.Message, typ),
 		MentionedJIDs: extractMentionedJIDs(d),
-		Aliases:       extractAliases([2]string{d.Key.RemoteJID, d.Key.RemoteJIDAlt}, [2]string{d.Key.Participant, d.Key.ParticipantAlt}),
-		Reply:         extractReply(d),
-		WAStatus:      st,
-		SentAt:        toTime(int64(d.MessageTimestamp)),
-		Raw:           append(json.RawMessage(nil), raw...),
+		Aliases: extractAliases(
+			[2]string{d.Key.RemoteJID, d.Key.RemoteJIDAlt},
+			[2]string{d.Key.RemoteJID, d.Key.SenderPN},
+			[2]string{d.Key.Participant, d.Key.ParticipantAlt},
+			[2]string{d.Key.Participant, d.Key.ParticipantPN},
+		),
+		Reply:    extractReply(d),
+		WAStatus: st,
+		SentAt:   toTime(int64(d.MessageTimestamp)),
+		Raw:      append(json.RawMessage(nil), raw...),
 	}
 
 	if !d.Key.FromMe {
 		m.SenderName = d.PushName
 		if chatType == ChatGroup {
-			m.SenderJID = preferPhoneJID(d.Key.Participant, d.Key.ParticipantAlt)
+			partAlt := d.Key.ParticipantAlt
+			if partAlt == "" && strings.HasSuffix(d.Key.Participant, "@lid") && strings.HasSuffix(d.Key.ParticipantPN, "@s.whatsapp.net") {
+				partAlt = d.Key.ParticipantPN
+			}
+			m.SenderJID = preferPhoneJID(d.Key.Participant, partAlt)
 		} else {
 			m.SenderJID = chatJID
 			m.ChatName = d.PushName // nama kontak dari pengirim

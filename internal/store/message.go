@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -34,6 +35,21 @@ func (s *Store) save(ctx context.Context, m gateway.Message, agentID *int64) (mo
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	// 1. Simpan alias JID lebih dulu agar pemetaan @lid -> @s.whatsapp.net langsung tersedia
+	if len(m.Aliases) > 0 {
+		if err := upsertAliases(ctx, tx, m.Aliases); err != nil {
+			return out, err
+		}
+	}
+
+	// 2. Jika chatJID berakhiran @lid, cari apakah sudah terdaftar nomor teleponnya di jid_aliases
+	if strings.HasSuffix(m.ChatJID, "@lid") {
+		var phoneJID string
+		if err := tx.QueryRow(ctx, `SELECT phone_jid FROM jid_aliases WHERE lid_jid = $1`, m.ChatJID).Scan(&phoneJID); err == nil && phoneJID != "" {
+			m.ChatJID = phoneJID
+		}
+	}
+
 	var chatName *string
 	err = tx.QueryRow(ctx, `
 		INSERT INTO chats (jid, type, name, last_message_at)
@@ -47,6 +63,32 @@ func (s *Store) save(ctx context.Context, m gateway.Message, agentID *int64) (mo
 	).Scan(&out.ChatID, &chatName)
 	if err != nil {
 		return out, fmt.Errorf("upsert chat: %w", err)
+	}
+
+	// 3. Jika chat berupa nomor telepon, satukan pesan dari chat @lid lama (jika ada) yang terlanjur terpisah
+	if strings.HasSuffix(m.ChatJID, "@s.whatsapp.net") {
+		_, _ = tx.Exec(ctx, `
+			WITH lid_chat AS (
+				SELECT c.id AS lid_chat_id
+				FROM chats c
+				JOIN jid_aliases ja ON ja.lid_jid = c.jid
+				WHERE ja.phone_jid = $1 AND c.id != $2
+			),
+			moved_msg AS (
+				UPDATE messages m
+				SET chat_id = $2
+				FROM lid_chat
+				WHERE m.chat_id = lid_chat.lid_chat_id
+			),
+			moved_tickets AS (
+				UPDATE tickets t
+				SET chat_id = $2
+				FROM lid_chat
+				WHERE t.chat_id = lid_chat.lid_chat_id
+			)
+			DELETE FROM chats
+			WHERE id IN (SELECT lid_chat_id FROM lid_chat)`,
+			m.ChatJID, out.ChatID)
 	}
 	if m.SenderJID != "" && m.SenderName != "" {
 		if _, err := tx.Exec(ctx, `
