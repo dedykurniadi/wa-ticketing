@@ -159,7 +159,7 @@ func run(log *slog.Logger) error {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
 	})
-	mux.Handle("POST /webhook/evolution", &api.WebhookHandler{
+	webhookHandler := &api.WebhookHandler{
 		Secret:   cfg.WebhookSecret,
 		Instance: cfg.EvolutionInstance,
 		Gateway:  gw,
@@ -173,7 +173,9 @@ func run(log *slog.Logger) error {
 		},
 		OnSync: func(string) { syncer.Trigger() },
 		Log:    log,
-	})
+	}
+	mux.Handle("POST /webhook/evolution", webhookHandler)
+	mux.Handle("POST /webhook/evolution/", webhookHandler)
 	aiClient := &ai.Client{BaseURL: cfg.AIBaseURL, APIKey: cfg.AIAPIKey, Model: cfg.AIModel}
 	(&api.Server{Store: st, Gateway: gw, Hub: hub, Syncer: syncer, Disk: disk, Loc: cfg.Location, Log: log, AI: aiClient, SendEnabled: cfg.SendEnabled}).Routes(mux)
 
