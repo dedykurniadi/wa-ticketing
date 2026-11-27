@@ -19,6 +19,7 @@ import (
 	"wa-ticketing/internal/gateway"
 	"wa-ticketing/internal/model"
 	"wa-ticketing/internal/realtime"
+	"wa-ticketing/internal/wabackup"
 )
 
 type fakeStore struct {
@@ -1060,6 +1061,19 @@ func (f *fakeStore) ExportTickets(context.Context, time.Time, time.Time, string)
 	return []model.TicketExportRow{{Number: "T-2026-0001", Title: "=HYPERLINK(\"x\")", Status: "open", Priority: "high", FirstResponseSec: &d}}, nil
 }
 
+func (f *fakeStore) ImportAliases(context.Context, []wabackup.AliasEntry) (int, int, error) {
+	return 0, 0, nil
+}
+func (f *fakeStore) ImportMessages(context.Context, []wabackup.Msg) (int, int, error) {
+	return 0, 0, nil
+}
+func (f *fakeStore) FilterPendingMedia(context.Context, []wabackup.Msg) (map[string]bool, error) {
+	return map[string]bool{}, nil
+}
+func (f *fakeStore) ImportMedia(context.Context, []wabackup.ImportedMedia) (int, error) {
+	return 0, nil
+}
+
 type fakeAI struct {
 	on        bool
 	err       error
@@ -1287,5 +1301,44 @@ func TestWAWebFeatures(t *testing.T) {
 	if w := e.req("POST", "/api/messages/10/forward", `{"chat_ids":[2]}`, ck); w.Code != http.StatusOK ||
 		e.gw.sentTo != "62899@s.whatsapp.net" || e.gw.sentText != "pesan asli" {
 		t.Fatalf("forward gagal: code=%d to=%q text=%q body=%s", w.Code, e.gw.sentTo, e.gw.sentText, w.Body)
+	}
+}
+
+func TestAdminImportWARoutes(t *testing.T) {
+	e := newEnv(t)
+	e.store.agent.Role = model.RoleCS // Role CS bukan admin
+	csCookie := e.login(t)
+
+	// Non-admin harus ditolak (403)
+	if w := e.req("POST", "/api/admin/import-wa", `{"zip_path":"/tmp/a.zip","key_hex":"abc"}`, csCookie); w.Code != http.StatusForbidden {
+		t.Errorf("POST import-wa non-admin harus 403, dapat %d", w.Code)
+	}
+	if w := e.req("GET", "/api/admin/import-wa/status", "", csCookie); w.Code != http.StatusForbidden {
+		t.Errorf("GET import-wa status non-admin harus 403, dapat %d", w.Code)
+	}
+
+	// Login sebagai Admin
+	e.store.agent.Role = model.RoleAdmin
+	adminCookie := e.login(t)
+
+	// Status awal harus idle
+	w := e.req("GET", "/api/admin/import-wa/status", "", adminCookie)
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET import status gagal: %d", w.Code)
+	}
+	var st map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &st); err != nil || st["status"] != "idle" {
+		t.Fatalf("status awal harus idle, dapat %+v", st)
+	}
+
+	// Cancel saat idle
+	wC := e.req("POST", "/api/admin/import-wa/cancel", `{}`, adminCookie)
+	if wC.Code != http.StatusOK {
+		t.Fatalf("cancel gagal: %d", wC.Code)
+	}
+
+	// Request validasi error (zip_path kosong)
+	if w := e.req("POST", "/api/admin/import-wa", `{"zip_path":"","key_hex":"abc"}`, adminCookie); w.Code != http.StatusBadRequest {
+		t.Errorf("zip_path kosong harus 400, dapat %d", w.Code)
 	}
 }

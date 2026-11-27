@@ -52,6 +52,7 @@ const ICONS = {
   forward: '<path d="M14 9V5l7 7-7 7v-4.1c-5 0-8.5 1.6-11 5.1 1-5 4-10 11-11z"/>',
   edit: '<path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>',
   trash: '<path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>',
+  upload: '<path d="M5 20h14v-2H5v2zM5 10h4v6h6v-6h4l-7-7-7 7z"/>',
 };
 function icon(name) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -4038,6 +4039,122 @@ $('#setform').addEventListener('submit', async (e) => {
   finally { btn.disabled = false; }
 });
 
+// ---------- impor riwayat WhatsApp ZIP (admin) ----------
+let importPollTimer = null;
+
+function renderImportStatus(st) {
+  if (!st || st.status === 'idle') {
+    $('#import-form-body').hidden = false;
+    $('#import-progress-area').hidden = true;
+    $('#import-submit-btn').hidden = false;
+    $('#import-submit-btn').disabled = false;
+    $('#import-submit-btn').textContent = 'Mulai Impor';
+    $('#import-cancel-btn').textContent = 'Batal';
+    return;
+  }
+
+  $('#import-form-body').hidden = true;
+  $('#import-progress-area').hidden = false;
+  $('#import-stage-badge').textContent = st.stage || st.status;
+  $('#import-status-msg').textContent = st.message || 'Memproses...';
+  $('#import-progress-bar').style.width = Math.min(100, Math.max(0, st.progress || 0)) + '%';
+  $('#stat-proc').textContent = (st.processed || 0).toLocaleString();
+  $('#stat-ins').textContent = (st.inserted || 0).toLocaleString();
+  $('#stat-dup').textContent = (st.duplicates || 0).toLocaleString();
+  $('#stat-media').textContent = (st.media_attached || 0).toLocaleString();
+
+  if (st.status === 'completed') {
+    $('#import-submit-btn').hidden = true;
+    $('#import-cancel-btn').textContent = 'Selesai';
+    stopImportPoll();
+    loadChats().catch(() => {});
+  } else if (st.status === 'failed' || st.status === 'cancelled') {
+    $('#import-error').textContent = st.error || st.message || 'Proses gagal';
+    $('#import-submit-btn').hidden = false;
+    $('#import-submit-btn').disabled = false;
+    $('#import-submit-btn').textContent = 'Coba Lagi';
+    $('#import-cancel-btn').textContent = 'Tutup';
+    stopImportPoll();
+  } else {
+    // running
+    $('#import-submit-btn').hidden = true;
+    $('#import-cancel-btn').textContent = 'Batal / Hentikan';
+  }
+}
+
+async function pollImportStatus() {
+  try {
+    const st = await api('/api/admin/import-wa/status');
+    renderImportStatus(st);
+    if (st && st.status === 'running') {
+      importPollTimer = setTimeout(pollImportStatus, 1000);
+    }
+  } catch (err) {
+    console.error('poll import error', err);
+  }
+}
+
+function stopImportPoll() {
+  if (importPollTimer) {
+    clearTimeout(importPollTimer);
+    importPollTimer = null;
+  }
+}
+
+$('#import-btn').addEventListener('click', async () => {
+  $('#import-error').textContent = '';
+  $('#import-dlg').showModal();
+  stopImportPoll();
+  await pollImportStatus();
+});
+
+$('#import-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const zipPath = $('#import-path').value.trim();
+  const keyHex = $('#import-key').value.trim();
+  const since = $('#import-since').value;
+  const until = $('#import-until').value;
+
+  if (!zipPath || !keyHex) {
+    $('#import-error').textContent = 'Path file ZIP dan Kunci 64-Hex wajib diisi.';
+    return;
+  }
+
+  $('#import-error').textContent = '';
+  $('#import-submit-btn').disabled = true;
+
+  try {
+    const res = await api('/api/admin/import-wa', {
+      method: 'POST',
+      body: { zip_path: zipPath, key_hex: keyHex, since, until },
+    });
+    renderImportStatus(res);
+    stopImportPoll();
+    pollImportStatus();
+  } catch (err) {
+    $('#import-error').textContent = err.message || 'Gagal memulai import';
+    $('#import-submit-btn').disabled = false;
+  }
+});
+
+$('#import-cancel-btn').addEventListener('click', async () => {
+  const btnTxt = $('#import-cancel-btn').textContent;
+  if (btnTxt === 'Batal / Hentikan') {
+    if (confirm('Yakin ingin membatalkan proses import ini?')) {
+      try {
+        await api('/api/admin/import-wa/cancel', { method: 'POST' });
+        stopImportPoll();
+        pollImportStatus();
+      } catch (err) {
+        alert(err.message || 'Gagal membatalkan');
+      }
+    }
+    return;
+  }
+  stopImportPoll();
+  $('#import-dlg').close();
+});
+
 // ---------- mulai ----------
 async function boot() {
   try {
@@ -4060,6 +4177,7 @@ async function boot() {
   $('#app').classList.toggle('role-noc', isNOC());
   $('#app').classList.add('send-disabled');
   $('#settings-btn').hidden = state.me.role !== 'admin';
+  $('#import-btn').hidden = state.me.role !== 'admin';
   $('#info-btn').title = isNOC() ? 'Detail tiket' : 'Info grup / kontak';
   if (isNOC()) {
     $('#search').placeholder = 'Cari tiket';

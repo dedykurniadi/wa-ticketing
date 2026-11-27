@@ -158,17 +158,8 @@ func (s *Store) ImportMessages(ctx context.Context, msgs []wabackup.Msg) (insert
 	return inserted, n - inserted, nil
 }
 
-// ImportedMedia adalah metadata berkas media lokal hasil backup WhatsApp yang siap ditautkan ke pesan.
-type ImportedMedia struct {
-	ChatJID  string
-	WAID     string
-	Kind     string
-	Mime     string
-	FileName string
-	Size     int64
-	SHA      string
-	Path     string
-}
+// ImportedMedia adalah alias ke wabackup.ImportedMedia.
+type ImportedMedia = wabackup.ImportedMedia
 
 // FilterPendingMedia mengembalikan kunci ("chatJID\x00waID") pesan yang ada di DB
 // tetapi belum memiliki lampiran media berstatus 'ok'.

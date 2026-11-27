@@ -19,6 +19,7 @@ import (
 	"wa-ticketing/internal/media"
 	"wa-ticketing/internal/model"
 	"wa-ticketing/internal/realtime"
+	"wa-ticketing/internal/wabackup"
 )
 
 // Store adalah akses data yang dibutuhkan API.
@@ -96,14 +97,20 @@ type Store interface {
 
 	Report(ctx context.Context, from, to time.Time, tz string) (*model.Report, error)
 	ExportTickets(ctx context.Context, from, to time.Time, tz string) ([]model.TicketExportRow, error)
+
+	ImportAliases(ctx context.Context, aliases []wabackup.AliasEntry) (int, int, error)
+	ImportMessages(ctx context.Context, batch []wabackup.Msg) (int, int, error)
+	FilterPendingMedia(ctx context.Context, msgs []wabackup.Msg) (map[string]bool, error)
+	ImportMedia(ctx context.Context, items []wabackup.ImportedMedia) (int, error)
 }
 
 type Server struct {
-	Store   Store
-	Gateway gateway.Gateway
-	Hub     *realtime.Hub
-	Syncer  *Syncer // boleh nil (endpoint sinkron membalas 503)
-	Disk    media.Disk
+	Store     Store
+	Gateway   gateway.Gateway
+	Hub       *realtime.Hub
+	Syncer    *Syncer // boleh nil (endpoint sinkron membalas 503)
+	ImportMgr *wabackup.Manager
+	Disk      media.Disk
 	Loc     *time.Location
 	Log         *slog.Logger
 	AI          Analyzer // boleh nil: fitur Analisa AI nonaktif
@@ -157,6 +164,9 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /api/chats/{id}/flags", hd(s.handleChatFlags))
 	mux.HandleFunc("GET /api/settings", hd(s.handleGetSettings))
 	mux.HandleFunc("PUT /api/settings", s.authed(s.onlyRoles(s.handlePutSettings, model.RoleAdmin)))
+	mux.HandleFunc("POST /api/admin/import-wa", s.authed(s.onlyRoles(s.handleAdminImportWA, model.RoleAdmin)))
+	mux.HandleFunc("GET /api/admin/import-wa/status", s.authed(s.onlyRoles(s.handleAdminImportWAStatus, model.RoleAdmin)))
+	mux.HandleFunc("POST /api/admin/import-wa/cancel", s.authed(s.onlyRoles(s.handleAdminImportWACancel, model.RoleAdmin)))
 	mux.HandleFunc("GET /api/chats/{id}", hd(s.handleChatDetail))
 	mux.HandleFunc("GET /api/chats/{id}/members", hd(s.handleChatMembers))
 	mux.HandleFunc("GET /api/contacts", hd(s.handleContacts))

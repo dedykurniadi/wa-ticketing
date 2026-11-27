@@ -40,6 +40,7 @@
       <span class="grow"></span>
       <button id="theme-btn" class="icon-btn" type="button" title="Ubah tema terang/gelap" aria-label="Ubah tema" data-icon="theme"></button>
       <button id="settings-btn" class="icon-btn" type="button" title="Pengaturan" aria-label="Pengaturan" data-icon="gear" hidden></button>
+      <button id="import-btn" class="icon-btn" type="button" title="Impor Riwayat WhatsApp (ZIP)" aria-label="Impor Riwayat" data-icon="upload" hidden></button>
       <button id="sync" class="icon-btn" type="button" title="Sinkron grup, anggota, kontak, dan foto dari WhatsApp" aria-label="Sinkron" data-icon="refresh"></button>
       <button id="logout" class="icon-btn" type="button" title="Keluar" aria-label="Keluar" data-icon="logout"></button>
     </header>
@@ -409,6 +410,49 @@
     <div class="dlg-actions">
       <button id="set-cancel" type="button">Batal</button>
       <button id="set-ok" type="submit" class="primary">Simpan</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="import-dlg">
+  <form id="import-form" method="dialog">
+    <h3>Impor Riwayat WhatsApp (ZIP)</h3>
+    <p class="hint">Unggah berkas ZIP yang memuat <code>msgstore.db.crypt14/15</code> dan folder <code>Media/</code> ke server, lalu masukkan path dan kunci 64-hex.</p>
+    <div id="import-form-body">
+      <label>Path Berkas ZIP di Server
+        <input id="import-path" type="text" placeholder="/data/media/backup.zip" required>
+      </label>
+      <label>Kunci WhatsApp 64-Hex
+        <input id="import-key" type="text" placeholder="64 karakter hex, mis. 0a1b2c3d..." maxlength="64" required spellcheck="false" autocomplete="off">
+      </label>
+      <div class="row-2">
+        <label>Dari Tanggal (opsional)
+          <input id="import-since" type="date">
+        </label>
+        <label>Sampai Tanggal (opsional)
+          <input id="import-until" type="date">
+        </label>
+      </div>
+    </div>
+    <div id="import-progress-area" hidden>
+      <div class="import-status-row">
+        <span id="import-stage-badge" class="badge">Memproses</span>
+        <strong id="import-status-msg">Memulai proses import...</strong>
+      </div>
+      <div class="progress-bar-wrap">
+        <div id="import-progress-bar" class="progress-bar-fill" style="width: 0%"></div>
+      </div>
+      <div id="import-stats" class="import-stats-grid">
+        <div class="stat-box"><span class="stat-num" id="stat-proc">0</span><span class="stat-lbl">Diproses</span></div>
+        <div class="stat-box"><span class="stat-num" id="stat-ins">0</span><span class="stat-lbl">Pesan Baru</span></div>
+        <div class="stat-box"><span class="stat-num" id="stat-dup">0</span><span class="stat-lbl">Duplikat</span></div>
+        <div class="stat-box"><span class="stat-num" id="stat-media">0</span><span class="stat-lbl">Media Baru</span></div>
+      </div>
+    </div>
+    <p id="import-error" class="error" role="alert"></p>
+    <div class="dlg-actions">
+      <button id="import-cancel-btn" type="button">Batal</button>
+      <button id="import-submit-btn" type="submit" class="primary">Mulai Impor</button>
     </div>
   </form>
 </dialog>

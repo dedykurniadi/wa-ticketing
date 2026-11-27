@@ -927,3 +927,17 @@ dialog#adlg { width: min(640px, 94vw); }
 #adlg .a-focus input { width: 100%; box-sizing: border-box; margin-top: 4px; background: var(--panel-head); color: var(--text); border: 1px solid rgba(128,128,128,.25); border-radius: 8px; padding: 8px 10px; }
 .a-result { white-space: pre-wrap; word-break: break-word; max-height: 50vh; overflow: auto; background: var(--panel-head); border-radius: 8px; padding: 10px 12px; font-size: 14px; line-height: 1.5; }
 #adlg .dlg-actions button:not(.primary) { background: var(--chip); border: 0; border-radius: 8px; padding: 9px 16px; }
+
+/* ---- Impor Riwayat WhatsApp (ZIP) ---- */
+dialog#import-dlg { width: min(520px, 94vw); }
+dialog#import-dlg label { display: block; margin-top: 10px; font-size: 13px; color: var(--muted); }
+dialog#import-dlg input { width: 100%; box-sizing: border-box; margin-top: 4px; background: var(--panel-head); color: var(--text); border: 1px solid rgba(128,128,128,.25); border-radius: 8px; padding: 8px 10px; font-size: 14px; }
+.row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.import-status-row { display: flex; align-items: center; gap: 8px; margin: 14px 0 8px; font-size: 14px; }
+.progress-bar-wrap { width: 100%; height: 10px; background: var(--chip); border-radius: 6px; overflow: hidden; margin: 8px 0 14px; }
+.progress-bar-fill { height: 100%; background: var(--accent); transition: width 0.3s ease; }
+.import-stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+.stat-box { background: var(--panel-head); border: 1px solid rgba(128,128,128,.2); border-radius: 8px; padding: 8px; text-align: center; }
+.stat-num { display: block; font-size: 18px; font-weight: 600; color: var(--text); }
+.stat-lbl { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+
