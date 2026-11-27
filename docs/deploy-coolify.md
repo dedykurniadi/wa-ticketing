@@ -15,7 +15,7 @@ Jika repo GitHub bersifat **private**, atur paket GHCR agar dapat di-pull Coolif
 Buat resource berikut di project/network Coolify yang sama:
 
 1. **PostgreSQL 16** (Database bawaan Coolify atau `postgres:16-alpine` dengan volume permanen).
-2. **Evolution API** (`v2.3.x`) dengan volume permanen untuk session/store.
+2. **Evolution API** (`v2.3.x` via `evoapicloud/evolution-api:v2.3.0`) dengan volume permanen untuk session/store.
 3. **wa-ticketing** (Docker Image `ghcr.io/dedykurniadi/wa-ticketing:latest`):
    - **Port**: `8080`
    - **Persistent Storage**: mount volume ke `/data/media` (sesuai `MEDIA_DIR=/data/media`)
