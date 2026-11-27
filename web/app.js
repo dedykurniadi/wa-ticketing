@@ -468,7 +468,7 @@ const contactName = (c) => c.name || (c.phone ? '+' + c.phone : '+' + jidNumber(
 
 function setTab(tab, svcOpts) {
   state.tab = tab;
-  const isChatTab = tab === 'all' || tab === 'unread' || tab === 'group' || tab === 'personal' || tab === 'archived' || tab === 'contacts';
+  const isChatTab = tab === 'all' || tab === 'unread' || tab === 'group' || tab === 'personal' || tab === 'archived';
   if (isChatTab) state.lastChatTab = tab;
   document.querySelectorAll('.chips button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   document.querySelectorAll('#nav-rail .nav-btn').forEach((b) => {

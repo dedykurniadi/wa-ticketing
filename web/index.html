@@ -22,7 +22,8 @@
 
 <div id="app" hidden>
   <nav id="nav-rail" aria-label="Menu utama">
-    <button type="button" class="nav-btn on" data-rail="chats" title="Chat & Kontak" aria-label="Chat & Kontak" data-icon="chat"></button>
+    <button type="button" class="nav-btn on" data-rail="chats" title="Chat" aria-label="Chat" data-icon="chat"></button>
+    <button type="button" class="nav-btn" data-tab="contacts" title="Kontak" aria-label="Kontak" data-icon="person"></button>
     <button type="button" class="nav-btn" data-tab="tickets" title="Tiket" aria-label="Tiket">
       <span data-icon="ticket"></span>
       <span id="tk-dot" class="dot" hidden></span>
@@ -60,7 +61,6 @@
       <button type="button" data-tab="group">Grup</button>
       <button type="button" data-tab="personal">Personal</button>
       <button type="button" data-tab="archived">Arsip</button>
-      <button type="button" data-tab="contacts">Kontak</button>
     </div>
     <div id="ticket-filter" class="search-row" hidden>
       <select id="ticket-status" aria-label="Filter status tiket">
