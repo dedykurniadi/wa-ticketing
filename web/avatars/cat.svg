@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="48" fill="#FFFDE7"/>
+  <!-- Ears -->
+  <polygon points="22,44 28,18 46,34" fill="#FFA726"/><polygon points="26,40 30,24 42,34" fill="#FFCCBC"/>
+  <polygon points="78,44 72,18 54,34" fill="#FFA726"/><polygon points="74,40 70,24 58,34" fill="#FFCCBC"/>
+  <!-- Face -->
+  <circle cx="50" cy="54" r="32" fill="#FFB74D"/>
+  <!-- Eyes -->
+  <ellipse cx="36" cy="50" rx="3.5" ry="4.5" fill="#2E7D32"/>
+  <ellipse cx="64" cy="50" rx="3.5" ry="4.5" fill="#2E7D32"/>
+  <!-- Whiskers -->
+  <path d="M22 55 L32 57 M20 62 L32 61 M78 55 L68 57 M80 62 L68 61" stroke="#5D4037" stroke-width="1.5"/>
+  <!-- Nose & Mouth -->
+  <polygon points="47,60 53,60 50,64" fill="#E91E63"/>
+  <path d="M50 64 L50 68 M45 68 Q50 72 55 68" stroke="#5D4037" stroke-width="1.5" fill="none"/>
+</svg>

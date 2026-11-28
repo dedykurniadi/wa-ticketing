@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="48" fill="#E0F2F1"/>
+  <!-- Head -->
+  <circle cx="50" cy="50" r="32" fill="#FFEE58"/>
+  <!-- Tuft -->
+  <path d="M50 18 Q45 24 50 26 Q55 24 50 18 Z" fill="#FDD835"/>
+  <!-- Cheeks -->
+  <circle cx="32" cy="56" r="4" fill="#FF8A80" opacity="0.5"/>
+  <circle cx="68" cy="56" r="4" fill="#FF8A80" opacity="0.5"/>
+  <!-- Eyes -->
+  <ellipse cx="38" cy="46" rx="3" ry="4" fill="#263238"/>
+  <ellipse cx="62" cy="46" rx="3" ry="4" fill="#263238"/>
+  <!-- Big Flat Beak -->
+  <ellipse cx="50" cy="62" rx="16" ry="8" fill="#FB8C00"/>
+  <ellipse cx="50" cy="58" rx="12" ry="5" fill="#FFA726"/>
+</svg>

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="48" fill="#EFEBE9"/>
+  <!-- Spikes -->
+  <circle cx="50" cy="46" r="36" fill="#5D4037" stroke="#3E2723" stroke-width="3" stroke-dasharray="6,6"/>
+  <!-- Face -->
+  <circle cx="50" cy="56" r="26" fill="#D7CCC8"/>
+  <!-- Ears -->
+  <circle cx="30" cy="46" r="5" fill="#BCAAA4"/><circle cx="70" cy="46" r="5" fill="#BCAAA4"/>
+  <!-- Cheeks -->
+  <circle cx="36" cy="62" r="4" fill="#FF8A80" opacity="0.6"/>
+  <circle cx="64" cy="62" r="4" fill="#FF8A80" opacity="0.6"/>
+  <!-- Eyes -->
+  <circle cx="40" cy="54" r="3" fill="#212121"/>
+  <circle cx="60" cy="54" r="3" fill="#212121"/>
+  <!-- Nose -->
+  <circle cx="50" cy="64" r="4" fill="#212121"/>
+</svg>

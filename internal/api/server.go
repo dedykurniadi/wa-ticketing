@@ -1,10 +1,13 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -27,6 +30,7 @@ type Store interface {
 	AgentForLogin(ctx context.Context, username string) (*model.Agent, string, error)
 	GetAgentPasswordHash(ctx context.Context, agentID int64) (string, error)
 	UpdateAgentPassword(ctx context.Context, agentID int64, newHash string, keepTokenHash string) error
+	UpdateAgentProfile(ctx context.Context, agentID int64, name, avatarURL string) error
 	CreateSession(ctx context.Context, agentID int64, tokenHash string, expires time.Time) error
 	AgentBySession(ctx context.Context, tokenHash string) (*model.Agent, error)
 	DeleteSession(ctx context.Context, tokenHash string) error
@@ -146,6 +150,9 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/logout", s.authed(s.handleLogout))
 	// Semua peran
 	mux.HandleFunc("GET /api/me", s.authed(s.handleMe))
+	mux.HandleFunc("PATCH /api/me/profile", s.authed(s.handleUpdateProfile))
+	mux.HandleFunc("POST /api/me/avatar", s.authed(s.handleUpdateAvatar))
+	mux.HandleFunc("GET /api/avatars", s.authed(s.handleGetAvatars))
 	mux.HandleFunc("POST /api/me/change-password", s.authed(s.handleChangePassword))
 	mux.HandleFunc("GET /api/media/{id}", s.authed(s.handleMedia))
 	mux.HandleFunc("GET /api/pictures/{jid}", s.authed(s.handlePicture))
@@ -503,8 +510,138 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request, _ *model.A
 func (s *Server) handleMe(w http.ResponseWriter, _ *http.Request, a *model.Agent) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"id": a.ID, "username": a.Username, "name": a.Name, "role": a.Role,
-		"timezone": s.Loc.String(),
+		"avatar_url": a.AvatarURL,
+		"timezone":   s.Loc.String(),
 	})
+}
+
+func (s *Server) handleGetAvatars(w http.ResponseWriter, _ *http.Request, _ *model.Agent) {
+	animals := []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		URL  string `json:"url"`
+	}{
+		{"lion", "Singa", "/avatars/lion.svg"},
+		{"tiger", "Harimau", "/avatars/tiger.svg"},
+		{"bear", "Beruang", "/avatars/bear.svg"},
+		{"panda", "Panda", "/avatars/panda.svg"},
+		{"koala", "Koala", "/avatars/koala.svg"},
+		{"fox", "Rubah", "/avatars/fox.svg"},
+		{"rabbit", "Kelinci", "/avatars/rabbit.svg"},
+		{"cat", "Kucing", "/avatars/cat.svg"},
+		{"dog", "Anjing", "/avatars/dog.svg"},
+		{"wolf", "Serigala", "/avatars/wolf.svg"},
+		{"monkey", "Monyet", "/avatars/monkey.svg"},
+		{"owl", "Burung Hantu", "/avatars/owl.svg"},
+		{"penguin", "Pinguin", "/avatars/penguin.svg"},
+		{"eagle", "Elang", "/avatars/eagle.svg"},
+		{"duck", "Bebek", "/avatars/duck.svg"},
+		{"frog", "Katak", "/avatars/frog.svg"},
+		{"deer", "Rusa", "/avatars/deer.svg"},
+		{"elephant", "Gajah", "/avatars/elephant.svg"},
+		{"giraffe", "Jerapah", "/avatars/giraffe.svg"},
+		{"zebra", "Zebra", "/avatars/zebra.svg"},
+		{"hedgehog", "Landak", "/avatars/hedgehog.svg"},
+		{"dolphin", "Lumba-lumba", "/avatars/dolphin.svg"},
+		{"whale", "Paus", "/avatars/whale.svg"},
+		{"turtle", "Kura-kura", "/avatars/turtle.svg"},
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"avatars": animals})
+}
+
+func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request, a *model.Agent) {
+	var body struct {
+		Name      string `json:"name"`
+		AvatarURL string `json:"avatar_url"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	body.Name = strings.TrimSpace(body.Name)
+	body.AvatarURL = strings.TrimSpace(body.AvatarURL)
+	if body.Name == "" && body.AvatarURL == "" {
+		writeErr(w, http.StatusBadRequest, "tidak ada perubahan yang dikirim")
+		return
+	}
+	if err := s.Store.UpdateAgentProfile(r.Context(), a.ID, body.Name, body.AvatarURL); err != nil {
+		s.log().Error("update profil gagal", "err", err, "agent_id", a.ID)
+		writeErr(w, http.StatusInternalServerError, "kesalahan server")
+		return
+	}
+	if body.Name != "" {
+		a.Name = body.Name
+	}
+	if body.AvatarURL != "" {
+		a.AvatarURL = body.AvatarURL
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":     "ok",
+		"name":       a.Name,
+		"avatar_url": a.AvatarURL,
+	})
+}
+
+func (s *Server) handleUpdateAvatar(w http.ResponseWriter, r *http.Request, a *model.Agent) {
+	ct := r.Header.Get("Content-Type")
+	var avatarURL string
+	if strings.HasPrefix(ct, "multipart/form-data") {
+		if err := r.ParseMultipartForm(5 << 20); err != nil { // maks 5MB
+			writeErr(w, http.StatusBadRequest, "berkas terlalu besar (maks 5MB)")
+			return
+		}
+		file, _, err := r.FormFile("avatar")
+		if err != nil {
+			file, _, err = r.FormFile("file")
+		}
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "berkas gambar tidak ditemukan")
+			return
+		}
+		defer file.Close()
+
+		buf := make([]byte, 512)
+		n, err := file.Read(buf)
+		if err != nil && !errors.Is(err, io.EOF) {
+			writeErr(w, http.StatusBadRequest, "gagal membaca berkas")
+			return
+		}
+		mimeType := http.DetectContentType(buf[:n])
+		if !strings.HasPrefix(mimeType, "image/") {
+			writeErr(w, http.StatusBadRequest, "hanya berkas gambar yang diperbolehkan (PNG, JPG, WebP)")
+			return
+		}
+
+		fullData, err := io.ReadAll(io.MultiReader(bytes.NewReader(buf[:n]), file))
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "gagal memproses gambar")
+			return
+		}
+		if len(fullData) > 5<<20 {
+			writeErr(w, http.StatusBadRequest, "berkas terlalu besar (maks 5MB)")
+			return
+		}
+		avatarURL = fmt.Sprintf("data:%s;base64,%s", mimeType, base64.StdEncoding.EncodeToString(fullData))
+	} else {
+		var body struct {
+			AvatarURL string `json:"avatar_url"`
+		}
+		if !readJSON(w, r, &body) {
+			return
+		}
+		avatarURL = strings.TrimSpace(body.AvatarURL)
+		if avatarURL == "" {
+			writeErr(w, http.StatusBadRequest, "avatar_url wajib diisi")
+			return
+		}
+	}
+
+	if err := s.Store.UpdateAgentProfile(r.Context(), a.ID, "", avatarURL); err != nil {
+		s.log().Error("update avatar gagal", "err", err, "agent_id", a.ID)
+		writeErr(w, http.StatusInternalServerError, "kesalahan server")
+		return
+	}
+	a.AvatarURL = avatarURL
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "avatar_url": avatarURL})
 }
 
 func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request, a *model.Agent) {

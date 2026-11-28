@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="48" fill="#ECEFF1"/>
+  <!-- Fluffy Ears -->
+  <circle cx="20" cy="35" r="15" fill="#B0BEC5"/><circle cx="20" cy="35" r="9" fill="#ECEFF1"/>
+  <circle cx="80" cy="35" r="15" fill="#B0BEC5"/><circle cx="80" cy="35" r="9" fill="#ECEFF1"/>
+  <!-- Face -->
+  <circle cx="50" cy="54" r="32" fill="#CFD8DC"/>
+  <!-- Cheeks -->
+  <circle cx="30" cy="60" r="4" fill="#FFCDD2"/>
+  <circle cx="70" cy="60" r="4" fill="#FFCDD2"/>
+  <!-- Eyes -->
+  <circle cx="36" cy="48" r="3" fill="#263238"/>
+  <circle cx="64" cy="48" r="3" fill="#263238"/>
+  <!-- Big Nose -->
+  <ellipse cx="50" cy="60" rx="9" ry="14" fill="#37474F"/>
+</svg>

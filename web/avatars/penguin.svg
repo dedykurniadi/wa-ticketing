@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="48" fill="#E0F7FA"/>
+  <!-- Body -->
+  <ellipse cx="50" cy="52" rx="32" ry="34" fill="#263238"/>
+  <!-- White Belly & Face -->
+  <ellipse cx="50" cy="58" rx="22" ry="26" fill="#FFFFFF"/>
+  <!-- Cheeks -->
+  <circle cx="32" cy="56" r="4" fill="#FF8A80" opacity="0.6"/>
+  <circle cx="68" cy="56" r="4" fill="#FF8A80" opacity="0.6"/>
+  <!-- Eyes -->
+  <circle cx="40" cy="46" r="3" fill="#263238"/>
+  <circle cx="60" cy="46" r="3" fill="#263238"/>
+  <!-- Beak -->
+  <polygon points="44,52 56,52 50,60" fill="#FF9800"/>
+</svg>

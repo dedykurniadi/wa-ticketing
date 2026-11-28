@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="48" fill="#ECEFF1"/>
+  <!-- Ears -->
+  <circle cx="25" cy="25" r="10" fill="#263238"/>
+  <circle cx="75" cy="25" r="10" fill="#263238"/>
+  <!-- Face -->
+  <circle cx="50" cy="52" r="34" fill="#FFFFFF" stroke="#CFD8DC" stroke-width="1"/>
+  <!-- Eye Patches -->
+  <ellipse cx="36" cy="48" rx="8" ry="10" fill="#263238" transform="rotate(-15 36 48)"/>
+  <ellipse cx="64" cy="48" rx="8" ry="10" fill="#263238" transform="rotate(15 64 48)"/>
+  <!-- Eyes -->
+  <circle cx="36" cy="47" r="2.5" fill="#FFFFFF"/>
+  <circle cx="64" cy="47" r="2.5" fill="#FFFFFF"/>
+  <!-- Nose & Mouth -->
+  <ellipse cx="50" cy="60" rx="5" ry="3.5" fill="#263238"/>
+  <path d="M46 65 Q50 68 54 65" stroke="#263238" stroke-width="1.5" fill="none"/>
+</svg>

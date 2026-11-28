@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="48" fill="#E0F7FA"/>
+  <!-- Fin -->
+  <path d="M50 20 Q56 24 50 36 Z" fill="#0288D1"/>
+  <!-- Body -->
+  <ellipse cx="50" cy="52" rx="34" ry="28" fill="#29B6F6"/>
+  <!-- Belly -->
+  <path d="M24 58 Q50 82 76 58 Q50 68 24 58 Z" fill="#E1F5FE"/>
+  <!-- Eye -->
+  <circle cx="40" cy="46" r="3" fill="#01579B"/>
+  <circle cx="60" cy="46" r="3" fill="#01579B"/>
+  <!-- Snout -->
+  <ellipse cx="50" cy="58" rx="10" ry="5" fill="#0288D1"/>
+</svg>

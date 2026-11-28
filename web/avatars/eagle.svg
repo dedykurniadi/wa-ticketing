@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="48" fill="#E1F5FE"/>
+  <!-- Body/Head -->
+  <circle cx="50" cy="50" r="34" fill="#FFFFFF"/>
+  <!-- Feathers crest -->
+  <path d="M50 16 L45 26 L55 26 Z" fill="#ECEFF1"/>
+  <!-- Fierce Eyes -->
+  <polygon points="32,42 42,46 36,48" fill="#F57F17"/>
+  <polygon points="68,42 58,46 64,48" fill="#F57F17"/>
+  <circle cx="37" cy="46" r="2" fill="#212121"/>
+  <circle cx="63" cy="46" r="2" fill="#212121"/>
+  <!-- Sharp Curved Beak -->
+  <path d="M42 52 Q50 48 58 52 Q58 64 50 68 Q46 60 42 52 Z" fill="#FFB300"/>
+</svg>

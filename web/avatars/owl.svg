@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="48" fill="#EDE7F6"/>
+  <!-- Feather Tufts -->
+  <polygon points="25,35 32,15 42,32" fill="#5E35B1"/>
+  <polygon points="75,35 68,15 58,32" fill="#5E35B1"/>
+  <!-- Body -->
+  <circle cx="50" cy="54" r="32" fill="#7E57C2"/>
+  <!-- Big Eyes -->
+  <circle cx="38" cy="48" r="13" fill="#FFFFFF"/>
+  <circle cx="62" cy="48" r="13" fill="#FFFFFF"/>
+  <circle cx="38" cy="48" r="6" fill="#FFA000"/>
+  <circle cx="62" cy="48" r="6" fill="#FFA000"/>
+  <circle cx="38" cy="48" r="3" fill="#212121"/>
+  <circle cx="62" cy="48" r="3" fill="#212121"/>
+  <!-- Beak -->
+  <polygon points="46,55 54,55 50,64" fill="#FFB300"/>
+  <!-- Belly -->
+  <ellipse cx="50" cy="72" rx="14" ry="10" fill="#D1C4E9"/>
+</svg>

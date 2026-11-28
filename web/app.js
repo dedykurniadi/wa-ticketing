@@ -53,6 +53,10 @@ const ICONS = {
   edit: '<path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>',
   trash: '<path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>',
   upload: '<path d="M5 20h14v-2H5v2zM5 10h4v6h6v-6h4l-7-7-7 7z"/>',
+  key: '<path d="M12.65 10C11.83 7.67 9.61 6 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6c2.61 0 4.83-1.67 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/>',
+  notification: '<path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/>',
+  camera: '<path d="M9.4 5 8 6.4 5.2 6.4C4 6.4 3 7.4 3 8.6v9.8c0 1.2 1 2.2 2.2 2.2h13.6c1.2 0 2.2-1 2.2-2.2V8.6c0-1.2-1-2.2-2.2-2.2h-2.8L14.6 5H9.4zm2.6 13.5a4.7 4.7 0 1 1 0-9.4 4.7 4.7 0 0 1 0 9.4zm0-1.8a2.9 2.9 0 1 0 0-5.8 2.9 2.9 0 0 0 0 5.8z"/>',
+  business: '<path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8l8 5 8-5v10zm-8-7L4 6h16l-8 5z"/>',
 };
 function icon(name) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -502,42 +506,57 @@ const contactName = (c) => c.name || (c.phone ? '+' + c.phone : '+' + jidNumber(
 function setTab(tab, svcOpts) {
   state.tab = tab;
   const isChatTab = tab === 'all' || tab === 'unread' || tab === 'group' || tab === 'personal' || tab === 'archived';
+  const isRp = tab === 'reports';
+  const isSvc = tab === 'services';
+  const isSet = tab === 'settings';
+
   if (isChatTab) state.lastChatTab = tab;
   document.querySelectorAll('.chips button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   document.querySelectorAll('#nav-rail .nav-btn').forEach((b) => {
-    const on = b.dataset.rail === 'chats' ? isChatTab : b.dataset.tab === tab;
+    let on = false;
+    if (b.dataset.rail === 'chats') on = isChatTab;
+    else if (b.dataset.rail === 'settings' || b.id === 'nav-profile-btn') on = isSet;
+    else on = b.dataset.tab === tab;
     b.classList.toggle('on', on);
   });
   $('.chips').hidden = !isChatTab;
-  const isRp = tab === 'reports';
-  const isSvc = tab === 'services';
+
   const searchRow = $('#search').closest('.search-row');
-  if (searchRow) searchRow.hidden = isRp;
+  if (searchRow) searchRow.hidden = isRp || isSet;
   $('#search').placeholder = tab === 'tickets' ? 'Cari tiket…'
     : isSvc ? 'Cari layanan atau pelanggan…'
     : tab === 'contacts' ? 'Cari kontak…'
     : 'Cari chat atau pesan';
-  $('#chat-list').hidden = tab === 'contacts' || tab === 'tickets' || isSvc || isRp;
+
+  $('#chat-list').hidden = tab === 'contacts' || tab === 'tickets' || isSvc || isRp || isSet;
   $('#service-list').hidden = !isSvc;
   $('#service-actions').hidden = !isSvc;
   $('#contact-list').hidden = tab !== 'contacts';
   $('#ticket-list').hidden = tab !== 'tickets';
   $('#ticket-filter').hidden = tab !== 'tickets';
+  $('#settings-sidebar').hidden = !isSet;
+
   $('#report').hidden = !isRp;
   $('#services-page').hidden = !isSvc;
+  $('#settings-view').hidden = !isSet;
+
   if (!isSvc) {
     sf.returnChat = null;
     sf.returnTab = '';
     $('#svc-return-chat').hidden = true;
   }
-  if (isRp || isSvc) {
+
+  if (isRp || isSvc || isSet) {
+    $('#empty').hidden = true;
     $('#chat').hidden = true;
     $('#info').hidden = true;
     state.cur = null;
     state.roTicket = null;
     setSelectMode(false);
-    if (isRp) { $('#app').classList.add('show-chat'); loadReport(); }
-    else {
+    if (isRp) {
+      $('#app').classList.add('show-chat');
+      loadReport();
+    } else if (isSvc) {
       sf.returnChat = (svcOpts && svcOpts.returnChat) || null;
       sf.returnTab = (svcOpts && svcOpts.returnTab) || state.lastChatTab || 'all';
       const retBtn = $('#svc-return-chat');
@@ -545,14 +564,22 @@ function setTab(tab, svcOpts) {
       retBtn.title = sf.returnChat ? 'Kembali ke ' + chatTitle(sf.returnChat) : '';
       if (svcOpts && svcOpts.service) openServiceForm(svcOpts.service);
       else setServicePageMode('list');
+    } else if (isSet) {
+      const stage = (svcOpts && svcOpts.settingsStage !== undefined) ? svcOpts.settingsStage : (state.currentSettingsStage || null);
+      openSettingsSubStage(stage);
     }
   } else if (!state.cur) {
     $('#chat').hidden = true;
+    $('#empty').hidden = false;
+  } else {
+    $('#empty').hidden = true;
+    $('#chat').hidden = false;
   }
+
   if (tab === 'contacts') loadContacts();
   else if (tab === 'tickets') loadTickets();
   else if (isSvc) loadServices();
-  else if (!isRp) {
+  else if (!isRp && !isSet) {
     renderChats();
     loadChats().catch(() => {});
   }
@@ -560,7 +587,15 @@ function setTab(tab, svcOpts) {
 document.querySelectorAll('.chips button').forEach((b) =>
   b.addEventListener('click', () => setTab(b.dataset.tab)));
 document.querySelectorAll('#nav-rail .nav-btn').forEach((b) =>
-  b.addEventListener('click', () => setTab(b.dataset.tab || state.lastChatTab || 'all')));
+  b.addEventListener('click', () => {
+    if (b.id === 'nav-profile-btn') {
+      setTab('settings', { settingsStage: 'profile' });
+    } else if (b.dataset.rail === 'settings') {
+      setTab('settings', { settingsStage: null });
+    } else {
+      setTab(b.dataset.tab || state.lastChatTab || 'all');
+    }
+  }));
 
 let contactsTimer = null;
 function loadContactsSoon() {
@@ -1307,6 +1342,8 @@ function openChat(c, opts = {}) {
   $('#info').hidden = true;
   $('#report').hidden = true;
   $('#services-page').hidden = true;
+  $('#settings-view').hidden = true;
+  $('#empty').hidden = true;
   $('#chat').hidden = false;
   $('#app').classList.add('show-chat');
   $('#chat-title').textContent = chatTitle(c);
@@ -2331,7 +2368,10 @@ async function openTicket(id, opts = {}) {
       state.cur = c;
       state.newMsgs = 0;
       $('#chat').hidden = false;
+      $('#empty').hidden = true;
       $('#report').hidden = true;
+      $('#services-page').hidden = true;
+      $('#settings-view').hidden = true;
       $('#app').classList.add('show-chat');
       $('#chat-title').textContent = chatTitle(c);
       $('#chat-sub').textContent = `${d.number} · ` + (c.type === 'group' ? 'Grup' : '+' + jidNumber(c.jid));
@@ -4293,13 +4333,200 @@ $('#import-cancel-btn').addEventListener('click', async () => {
   $('#import-dlg').close();
 });
 
-// ---------- modal pengaturan & ganti password ----------
-$('#nav-settings-btn').addEventListener('click', () => {
+// ---------- pengaturan whatsapp web & profil pengguna ----------
+function openSettingsSubStage(stageName) {
+  state.currentSettingsStage = stageName;
+  const emptyEl = $('#settings-stage-empty');
+  const stages = document.querySelectorAll('.settings-sub-stage');
+  stages.forEach((s) => (s.hidden = true));
+  document.querySelectorAll('.settings-menu-nav .settings-nav-item').forEach((b) => {
+    b.classList.toggle('active', b.dataset.setView === stageName);
+  });
+  const profCard = $('#settings-profile-card');
+  if (profCard) profCard.classList.toggle('active', stageName === 'profile');
+
+  if (!stageName) {
+    if (emptyEl) emptyEl.hidden = false;
+    $('#app').classList.remove('show-chat');
+    return;
+  }
+
+  if (emptyEl) emptyEl.hidden = true;
+  const target = $('#settings-sub-' + stageName);
+  if (target) {
+    target.hidden = false;
+    $('#app').classList.add('show-chat');
+    if (stageName === 'profile' && state.me) {
+      $('#profile-name-input').value = state.me.name || '';
+      $('#profile-username-val').textContent = state.me.username || '';
+      $('#profile-role-val').textContent = (state.me.role || '').toUpperCase();
+    }
+  }
+}
+
+document.querySelectorAll('.settings-sub-back').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    openSettingsSubStage(null);
+  });
+});
+
+$('#settings-profile-card').addEventListener('click', () => {
+  openSettingsSubStage('profile');
+});
+
+document.querySelectorAll('.settings-menu-nav [data-set-view]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    openSettingsSubStage(btn.dataset.setView);
+  });
+});
+
+$('#settings-search').addEventListener('input', (e) => {
+  const q = e.target.value.toLowerCase().trim();
+  document.querySelectorAll('.settings-menu-nav .settings-nav-item').forEach((item) => {
+    if (item.classList.contains('admin-only-item') && (!state.me || state.me.role !== 'admin')) {
+      item.hidden = true;
+      return;
+    }
+    const txt = item.textContent.toLowerCase();
+    item.hidden = q ? !txt.includes(q) : false;
+  });
+});
+
+if (localStorage.getItem('wa_dismiss_notif_banner') === '1') {
+  $('#settings-notif-banner').hidden = true;
+}
+$('#banner-close-btn').addEventListener('click', () => {
+  $('#settings-notif-banner').hidden = true;
+  localStorage.setItem('wa_dismiss_notif_banner', '1');
+});
+$('#banner-choose-now').addEventListener('click', (e) => {
+  e.preventDefault();
+  openSettingsSubStage('notifications');
+});
+
+$('#sidebar-logout-btn').addEventListener('click', async () => {
+  document.querySelectorAll('dialog[open]').forEach((d) => {
+    try { d.close(); } catch {}
+  });
+  try { await api('/api/logout', { method: 'POST', body: {} }); } catch { /* abaikan */ }
+  state.cur = null;
+  showLogin();
+});
+
+// Profile name edit
+$('#save-name-btn').addEventListener('click', async () => {
+  const nameVal = $('#profile-name-input').value.trim();
+  if (!nameVal) {
+    toast('Nama tidak boleh kosong');
+    return;
+  }
+  $('#save-name-btn').disabled = true;
+  try {
+    const updated = await api('/api/me/profile', {
+      method: 'PATCH',
+      body: { name: nameVal },
+    });
+    state.me.name = updated.name;
+    updateAllMyAvatars();
+    toast('Nama profil berhasil disimpan');
+  } catch (err) {
+    toast(err.message || 'Gagal menyimpan nama');
+  } finally {
+    $('#save-name-btn').disabled = false;
+  }
+});
+
+// Account password change form in sub-stage
+$('#stage-chpass-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const oldPass = $('#stage-chpass-old').value.trim();
+  const newPass = $('#stage-chpass-new').value.trim();
+  const confirmPass = $('#stage-chpass-confirm').value.trim();
+  const errEl = $('#stage-chpass-error');
+
+  if (!oldPass || !newPass || !confirmPass) {
+    errEl.textContent = 'Semua field wajib diisi';
+    errEl.style.display = 'block';
+    return;
+  }
+  if (newPass.length < 6) {
+    errEl.textContent = 'Password baru minimal 6 karakter';
+    errEl.style.display = 'block';
+    return;
+  }
+  if (newPass !== confirmPass) {
+    errEl.textContent = 'Konfirmasi password baru tidak cocok';
+    errEl.style.display = 'block';
+    return;
+  }
+
+  errEl.textContent = '';
+  errEl.style.display = 'none';
+  const submitBtn = $('#stage-chpass-form button[type="submit"]');
+  submitBtn.disabled = true;
+
+  try {
+    await api('/api/me/change-password', {
+      method: 'POST',
+      body: { old_password: oldPass, new_password: newPass, confirm_password: confirmPass },
+    });
+    toast('Password berhasil diubah');
+    $('#stage-chpass-old').value = '';
+    $('#stage-chpass-new').value = '';
+    $('#stage-chpass-confirm').value = '';
+  } catch (err) {
+    errEl.textContent = err.message || 'Gagal mengubah password';
+    errEl.style.display = 'block';
+  } finally {
+    submitBtn.disabled = false;
+  }
+});
+
+// Chats stage actions
+$('#stage-theme-btn').addEventListener('click', () => {
+  const cur = document.documentElement.dataset.theme ||
+    (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  const next = cur === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem('wa_theme', next);
+  toast('Tema diubah ke ' + (next === 'dark' ? 'Gelap' : 'Terang'));
+});
+
+$('#stage-unread-mode-btn').addEventListener('click', () => {
+  toast('Mode unread pesan saat ini aktif untuk seluruh tim.');
+});
+
+// Sync stage action
+$('#stage-sync-btn').addEventListener('click', async () => {
+  const btn = $('#stage-sync-btn');
+  const statusBox = $('#stage-sync-status');
+  btn.disabled = true;
+  btn.textContent = 'Menyinkronkan…';
+  statusBox.hidden = false;
+  statusBox.textContent = 'Menyinkronkan kontak, grup, dan foto profil dari Evolution API…';
+  try {
+    const res = await api('/api/sync', { method: 'POST', body: {} });
+    statusBox.innerHTML = `<strong>Sinkronisasi berhasil:</strong><br>Kontak: ${res.contacts || 0} tersinkron<br>Grup: ${res.groups || 0} tersinkron<br>Foto profil: ${res.photos || 0} diperbarui`;
+    toast('Sinkronisasi selesai');
+    loadChats().catch(() => {});
+  } catch (err) {
+    statusBox.textContent = 'Gagal sinkronisasi: ' + (err.message || 'Terjadi kesalahan');
+    toast('Sinkronisasi gagal');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Sync Contacts, Groups & Photos';
+  }
+});
+
+// Admin tools stage actions
+$('#stage-open-import-btn').addEventListener('click', () => {
+  $('#import-dlg').showModal();
+});
+
+$('#stage-open-sys-btn').addEventListener('click', () => {
   if (state.me) {
     $('#settings-user-name').textContent = state.me.name;
     $('#settings-user-role').textContent = (state.me.role || '').toUpperCase();
-    $('#settings-user-avatar').replaceChildren(document.createTextNode(initials(state.me.name) || '?'));
-    $('#settings-user-avatar').style.background = avatarColor(state.me.name || 'me');
     $('#admin-group').hidden = state.me.role !== 'admin';
     $('#settings-btn').hidden = state.me.role !== 'admin';
     $('#import-btn').hidden = state.me.role !== 'admin';
@@ -4307,6 +4534,189 @@ $('#nav-settings-btn').addEventListener('click', () => {
   $('#settings-dlg').showModal();
 });
 
+// Avatar Management & Animal Avatar Picker
+let selectedAvatarUrl = '';
+let customAvatarFile = null;
+
+function updateAllMyAvatars() {
+  if (!state.me) return;
+  const avUrl = state.me.avatar_url || '/avatars/lion.svg';
+  const initial = initials(state.me.name) || '?';
+  const color = avatarColor(state.me.name || 'me');
+
+  const setDivAvatar = (el) => {
+    if (!el) return;
+    el.innerHTML = '';
+    if (avUrl) {
+      const img = document.createElement('img');
+      img.src = avUrl;
+      img.alt = state.me.name || 'Avatar';
+      img.style.width = '100%';
+      img.style.height = '100%';
+      img.style.borderRadius = '50%';
+      img.style.objectFit = 'cover';
+      img.style.display = 'block';
+      img.onerror = () => {
+        el.replaceChildren(document.createTextNode(initial));
+        el.style.background = color;
+      };
+      el.appendChild(img);
+      el.style.background = 'transparent';
+    } else {
+      el.replaceChildren(document.createTextNode(initial));
+      el.style.background = color;
+    }
+  };
+
+  const setImgAvatar = (imgEl) => {
+    if (!imgEl) return;
+    imgEl.src = avUrl;
+    imgEl.onerror = () => {
+      imgEl.src = '/avatars/lion.svg';
+    };
+  };
+
+  setDivAvatar($('#me-avatar'));
+  setDivAvatar($('#settings-user-avatar'));
+  setImgAvatar($('#nav-my-avatar'));
+  setImgAvatar($('#settings-card-avatar'));
+  setImgAvatar($('#profile-big-avatar'));
+
+  if ($('#me-name')) $('#me-name').textContent = state.me.name || '';
+  if ($('#settings-card-name')) $('#settings-card-name').textContent = state.me.name || '';
+  if ($('#settings-card-role')) $('#settings-card-role').textContent = (state.me.role || '').toUpperCase();
+  if ($('#settings-user-name')) $('#settings-user-name').textContent = state.me.name || '';
+  if ($('#settings-user-role')) $('#settings-user-role').textContent = (state.me.role || '').toUpperCase();
+  if ($('#profile-name-input')) $('#profile-name-input').value = state.me.name || '';
+  if ($('#profile-username-val')) $('#profile-username-val').textContent = state.me.username || '';
+  if ($('#profile-role-val')) $('#profile-role-val').textContent = (state.me.role || '').toUpperCase();
+
+  const isAdminUser = state.me.role === 'admin';
+  document.querySelectorAll('.admin-only-item').forEach((el) => {
+    el.hidden = !isAdminUser;
+  });
+}
+
+const animalAvatarList = [
+  'lion', 'tiger', 'bear', 'panda', 'koala', 'fox', 'rabbit', 'cat',
+  'dog', 'wolf', 'monkey', 'owl', 'penguin', 'eagle', 'duck', 'frog',
+  'deer', 'elephant', 'giraffe', 'zebra', 'hedgehog', 'dolphin', 'whale', 'turtle'
+];
+
+async function initAnimalAvatarGrid() {
+  const grid = $('#animal-grid');
+  if (!grid || grid.children.length > 0) return;
+  grid.innerHTML = '';
+  animalAvatarList.forEach((animal) => {
+    const url = `/avatars/${animal}.svg`;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'animal-avatar-btn';
+    btn.dataset.url = url;
+    btn.title = animal.charAt(0).toUpperCase() + animal.slice(1);
+    const img = document.createElement('img');
+    img.src = url;
+    img.alt = animal;
+    btn.appendChild(img);
+    btn.addEventListener('click', () => {
+      grid.querySelectorAll('.animal-avatar-btn').forEach((b) => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      selectedAvatarUrl = url;
+      customAvatarFile = null;
+      $('#avatar-live-preview').src = url;
+    });
+    grid.appendChild(btn);
+  });
+}
+
+function openAvatarPicker() {
+  initAnimalAvatarGrid();
+  customAvatarFile = null;
+  selectedAvatarUrl = state.me && state.me.avatar_url ? state.me.avatar_url : '/avatars/lion.svg';
+  $('#avatar-live-preview').src = selectedAvatarUrl;
+  $('#custom-avatar-file').value = '';
+
+  const grid = $('#animal-grid');
+  if (grid) {
+    grid.querySelectorAll('.animal-avatar-btn').forEach((btn) => {
+      btn.classList.toggle('selected', btn.dataset.url === selectedAvatarUrl);
+    });
+  }
+
+  $('#avatar-picker-dlg').showModal();
+}
+
+$('#change-avatar-btn').addEventListener('click', openAvatarPicker);
+$('#avatar-picker-close-btn').addEventListener('click', () => $('#avatar-picker-dlg').close());
+$('#avatar-picker-cancel-btn').addEventListener('click', () => $('#avatar-picker-dlg').close());
+
+$('#upload-avatar-trigger-btn').addEventListener('click', () => {
+  $('#custom-avatar-file').click();
+});
+
+$('#custom-avatar-file').addEventListener('change', (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  if (!file.type.startsWith('image/')) {
+    toast('Berkas harus berupa gambar (PNG, JPG, WebP)');
+    return;
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    toast('Ukuran gambar maksimal 5MB');
+    return;
+  }
+  customAvatarFile = file;
+  selectedAvatarUrl = '';
+  const grid = $('#animal-grid');
+  if (grid) {
+    grid.querySelectorAll('.animal-avatar-btn').forEach((b) => b.classList.remove('selected'));
+  }
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    $('#avatar-live-preview').src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+});
+
+$('#avatar-picker-save-btn').addEventListener('click', async () => {
+  const saveBtn = $('#avatar-picker-save-btn');
+  saveBtn.disabled = true;
+  try {
+    let newAvatarUrl = '';
+    if (customAvatarFile) {
+      const fd = new FormData();
+      fd.append('avatar_file', customAvatarFile);
+      const res = await fetch('/api/me/avatar', {
+        method: 'POST',
+        body: fd,
+      });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.error || 'Gagal mengunggah gambar');
+      }
+      const data = await res.json();
+      newAvatarUrl = data.avatar_url;
+    } else if (selectedAvatarUrl) {
+      const data = await api('/api/me/avatar', {
+        method: 'POST',
+        body: { avatar_url: selectedAvatarUrl },
+      });
+      newAvatarUrl = data.avatar_url;
+    }
+    if (newAvatarUrl) {
+      state.me.avatar_url = newAvatarUrl;
+      updateAllMyAvatars();
+      $('#avatar-picker-dlg').close();
+      toast('Avatar profil berhasil diperbarui');
+    }
+  } catch (err) {
+    toast(err.message || 'Gagal menyimpan avatar');
+  } finally {
+    saveBtn.disabled = false;
+  }
+});
+
+// Dialog pengaturan sistem (modal lama)
 $('#settings-close-btn').addEventListener('click', () => {
   $('#settings-dlg').close();
 });
@@ -4388,13 +4798,7 @@ async function boot() {
     return;
   }
   initFmt();
-  $('#me-name').textContent = state.me.name;
-  $('#me-avatar').replaceChildren(document.createTextNode(initials(state.me.name) || '?'));
-  $('#me-avatar').style.background = avatarColor(state.me.name || 'me');
-  $('#settings-user-name').textContent = state.me.name;
-  $('#settings-user-role').textContent = (state.me.role || '').toUpperCase();
-  $('#settings-user-avatar').replaceChildren(document.createTextNode(initials(state.me.name) || '?'));
-  $('#settings-user-avatar').style.background = avatarColor(state.me.name || 'me');
+  updateAllMyAvatars();
   $('#login-view').hidden = true;
   $('#app').hidden = false;
   $('#app').classList.toggle('role-noc', isNOC());

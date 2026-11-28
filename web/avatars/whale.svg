@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="48" fill="#E1F5FE"/>
+  <!-- Water Spout -->
+  <path d="M50 16 Q45 8 38 12 M50 16 Q55 8 62 12" stroke="#4FC3F7" stroke-width="2" fill="none" stroke-linecap="round"/>
+  <!-- Body -->
+  <ellipse cx="50" cy="54" rx="36" ry="28" fill="#0277BD"/>
+  <!-- Belly -->
+  <ellipse cx="50" cy="68" rx="24" ry="12" fill="#E0F7FA"/>
+  <!-- Cheeks -->
+  <circle cx="28" cy="56" r="4" fill="#FF8A80" opacity="0.5"/>
+  <circle cx="72" cy="56" r="4" fill="#FF8A80" opacity="0.5"/>
+  <!-- Eyes -->
+  <circle cx="36" cy="48" r="3" fill="#FFFFFF"/>
+  <circle cx="64" cy="48" r="3" fill="#FFFFFF"/>
+</svg>

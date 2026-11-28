@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="48" fill="#FFF8E1"/>
+  <!-- Ears -->
+  <circle cx="26" cy="28" r="9" fill="#FF9800"/><circle cx="26" cy="28" r="5" fill="#FFE0B2"/>
+  <circle cx="74" cy="28" r="9" fill="#FF9800"/><circle cx="74" cy="28" r="5" fill="#FFE0B2"/>
+  <!-- Face -->
+  <circle cx="50" cy="52" r="34" fill="#FFB74D"/>
+  <!-- Stripes -->
+  <path d="M50 22 L50 32 M43 25 L46 34 M57 25 L54 34" stroke="#3E2723" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M20 50 L30 52 M22 56 L31 56" stroke="#3E2723" stroke-width="2" stroke-linecap="round"/>
+  <path d="M80 50 L70 52 M78 56 L69 56" stroke="#3E2723" stroke-width="2" stroke-linecap="round"/>
+  <!-- Snout -->
+  <ellipse cx="50" cy="64" rx="14" ry="10" fill="#FFF9C4"/>
+  <!-- Eyes -->
+  <circle cx="38" cy="48" r="3.5" fill="#3E2723"/>
+  <circle cx="62" cy="48" r="3.5" fill="#3E2723"/>
+  <!-- Nose & Mouth -->
+  <polygon points="46,60 54,60 50,64" fill="#D84315"/>
+  <path d="M50 64 L50 68 M45 68 Q50 72 55 68" stroke="#3E2723" stroke-width="1.5" fill="none"/>
+</svg>

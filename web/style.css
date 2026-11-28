@@ -188,7 +188,11 @@ button.link { background: none; border: 0; color: var(--accent-dark); padding: 6
 .empty-icon { width: 84px; height: 84px; margin: 0 auto 12px; color: var(--muted); opacity: .45; }
 .empty-icon svg { width: 100%; height: 100%; }
 #empty h2 { margin: 0 0 6px; font-weight: 300; color: var(--text); font-size: 28px; }
-#main:has(#chat:not([hidden])) #empty { display: none; }
+#main:has(#chat:not([hidden])) #empty,
+#main:has(#settings-view:not([hidden])) #empty,
+#main:has(#services-page:not([hidden])) #empty,
+#main:has(#report:not([hidden])) #empty,
+#main:has(#info.full:not([hidden])) #empty { display: none !important; }
 
 /* ---- chat ---- */
 #chat { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
@@ -1026,3 +1030,107 @@ dialog#chpass-dlg { width: min(400px, 94vw); }
 #chpass-dlg input:focus { border-color: var(--accent); }
 
 
+
+/* ==========================================================================
+   WhatsApp Web Style Settings & Animal Avatar Picker
+   ========================================================================== */
+
+/* Nav-rail Avatar Button */
+.nav-avatar-btn { padding: 4px; border-radius: 50% !important; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.nav-avatar-img { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; display: block; }
+
+/* Settings Sidebar Pane */
+.settings-side-pane { display: flex; flex-direction: column; height: 100%; min-width: 0; background: var(--panel); }
+.settings-side-head { padding: 18px 20px 8px; flex: none; }
+.settings-side-head h2 { margin: 0; font-size: 22px; font-weight: 700; color: var(--text); }
+.settings-search-row { padding: 8px 16px 12px; flex: none; }
+.settings-side-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 4px 12px 24px; display: flex; flex-direction: column; gap: 8px; }
+
+/* Notification Banner (WA Web style) */
+.settings-notif-card { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; background: color-mix(in srgb, var(--accent) 12%, var(--panel-head)); border: 1px solid rgba(128,128,128,.15); border-radius: 10px; margin-bottom: 8px; }
+.settings-notif-card .banner-icon { width: 22px; height: 22px; color: var(--accent); flex: none; margin-top: 2px; }
+.settings-notif-card .banner-body { display: flex; flex-direction: column; gap: 3px; font-size: 13px; line-height: 1.35; }
+.settings-notif-card .banner-body strong { color: var(--text); font-weight: 600; }
+.settings-notif-card .banner-body span { color: var(--muted); font-size: 12px; }
+.settings-notif-card .banner-link { color: var(--accent); font-weight: 600; text-decoration: none; font-size: 12.5px; margin-top: 2px; }
+.settings-notif-card .banner-link:hover { text-decoration: underline; }
+.settings-notif-card .banner-close { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 2px 6px; font-size: 14px; line-height: 1; border-radius: 4px; }
+.settings-notif-card .banner-close:hover { color: var(--text); background: var(--hover); }
+
+/* User Card in Settings Sidebar */
+.settings-user-card-item { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 10px; cursor: pointer; transition: background .15s ease; }
+.settings-user-card-item:hover, .settings-user-card-item:focus { background: var(--hover); outline: none; }
+.settings-avatar-circle { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; display: block; flex: none; background: var(--chip); box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+.settings-user-info { display: flex; flex-direction: column; gap: 3px; overflow: hidden; }
+.settings-user-info strong { font-size: 16px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.settings-user-sub { font-size: 12.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .02em; }
+
+/* Settings Menu Nav Items (WA Web style) */
+.settings-menu-nav { display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 4px; }
+.settings-nav-item { display: flex; align-items: center; gap: 16px; width: 100%; padding: 12px 14px; border: 0; border-radius: 10px; background: transparent; color: var(--text); font-size: 14px; cursor: pointer; text-align: left; transition: background .15s ease; }
+.settings-nav-item:hover, .settings-nav-item.active { background: var(--hover); }
+.settings-nav-item .set-nav-icon { width: 22px; height: 22px; color: var(--muted); flex: none; display: flex; align-items: center; justify-content: center; }
+.settings-nav-item .set-nav-icon svg { width: 20px; height: 20px; fill: currentColor; }
+.settings-nav-item.active .set-nav-icon { color: var(--accent); }
+.settings-nav-item .set-nav-text { display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
+.settings-nav-item .set-nav-text strong { font-size: 14px; font-weight: 600; color: var(--text); }
+.settings-nav-item .set-nav-text span { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.settings-nav-item.danger-nav-item { margin-top: 10px; border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; padding-top: 14px; }
+.settings-nav-item .danger-icon, .settings-nav-item .danger-text { color: var(--err) !important; }
+
+/* Main Stage Settings View */
+#settings-view { width: 100%; height: 100%; display: flex; flex-direction: column; background: var(--panel-head); overflow: hidden; }
+#settings-stage-empty, #settings-empty-stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; color: var(--muted); user-select: none; }
+.settings-big-gear { width: 84px; height: 84px; opacity: .45; }
+.settings-big-gear svg { width: 100%; height: 100%; fill: currentColor; }
+#settings-stage-empty h2, #settings-empty-stage h2 { margin: 0; font-size: 28px; font-weight: 400; letter-spacing: -.02em; color: var(--muted); }
+
+/* Settings Sub-stages */
+.settings-sub-stage { width: 100%; height: 100%; display: flex; flex-direction: column; background: var(--panel-head); }
+.settings-stage-head { display: flex; align-items: center; gap: 14px; padding: 16px 24px; border-bottom: 1px solid var(--line); background: var(--panel); flex: none; }
+.settings-stage-head h3 { margin: 0; font-size: 18px; font-weight: 600; color: var(--text); }
+.settings-stage-body { flex: 1; overflow-y: auto; padding: 24px 32px; max-width: 640px; display: flex; flex-direction: column; gap: 20px; }
+
+/* Profile Stage */
+.profile-avatar-editor { display: flex; justify-content: center; padding: 12px 0 18px; }
+.profile-big-avatar-wrap { position: relative; width: 140px; height: 140px; border-radius: 50%; overflow: hidden; box-shadow: 0 3px 12px rgba(0,0,0,.25); cursor: pointer; }
+.profile-avatar-img { width: 100%; height: 100%; object-fit: cover; display: block; background: var(--chip); }
+.avatar-camera-overlay { position: absolute; inset: 0; background: rgba(0,0,0,.55); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; opacity: 0; transition: opacity .2s ease; border: 0; cursor: pointer; font-size: 11px; font-weight: 600; text-align: center; }
+.profile-big-avatar-wrap:hover .avatar-camera-overlay { opacity: 1; }
+.avatar-camera-overlay svg { width: 28px; height: 28px; fill: currentColor; }
+.profile-form-section { display: flex; flex-direction: column; gap: 6px; }
+.settings-field-lbl { font-size: 12.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .02em; }
+.profile-name-row { display: flex; align-items: center; gap: 10px; }
+.profile-name-row input { flex: 1; background: var(--input); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 15px; outline: none; }
+.profile-name-row input:focus { border-color: var(--accent); }
+.profile-readonly-val { font-size: 15px; color: var(--text); padding: 8px 0; font-weight: 500; }
+.settings-hint { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+.icon-btn-text { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 10px 16px; font-weight: 600; font-size: 13.5px; cursor: pointer; }
+.icon-btn-text:hover { filter: brightness(1.1); }
+
+/* Settings Card Sections */
+.settings-card-section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.settings-card-section h4 { margin: 0; font-size: 15px; font-weight: 600; color: var(--text); }
+.settings-row-action { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.sync-status-box { background: var(--panel-head); padding: 10px 14px; border-radius: 8px; font-size: 13px; color: var(--muted); border: 1px solid var(--line); }
+
+/* Avatar Picker Dialog */
+dialog#avatar-picker-dlg { width: min(580px, 94vw); max-height: 85vh; padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--text); box-shadow: var(--shadow); }
+.avatar-picker-content { display: flex; flex-direction: column; max-height: 85vh; }
+.avatar-picker-body { flex: 1; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 16px; }
+.avatar-upload-box { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px; background: var(--panel-head); border: 1px dashed var(--line); border-radius: 12px; }
+.avatar-preview-row { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 8px 0; }
+.preview-label { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.avatar-circle-lg { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; display: block; border: 3px solid var(--accent); box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+.avatar-picker-section-title { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .02em; }
+.animal-avatar-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; justify-items: center; }
+.animal-item-btn, .animal-avatar-btn { width: 62px; height: 62px; border-radius: 50%; border: 3px solid transparent; background: var(--chip); cursor: pointer; padding: 2px; transition: transform .15s ease, border-color .15s ease; display: flex; align-items: center; justify-content: center; }
+.animal-item-btn:hover, .animal-avatar-btn:hover { transform: scale(1.1); }
+.animal-item-btn.selected, .animal-avatar-btn.selected { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
+.animal-item-btn img, .animal-avatar-btn img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.avatar-dlg-actions { padding: 14px 20px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; gap: 10px; background: var(--panel-head); }
+
+@media (max-width: 600px) {
+  .animal-avatar-grid { grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .animal-item-btn, .animal-avatar-btn { width: 54px; height: 54px; }
+}

@@ -269,6 +269,19 @@ func (f *fakeStore) UpdateAgentPassword(_ context.Context, agentID int64, newHas
 	}
 	return model.ErrNotFound
 }
+
+func (f *fakeStore) UpdateAgentProfile(_ context.Context, agentID int64, name, avatarURL string) error {
+	if agentID == f.agent.ID {
+		if name != "" {
+			f.agent.Name = name
+		}
+		if avatarURL != "" {
+			f.agent.AvatarURL = avatarURL
+		}
+		return nil
+	}
+	return model.ErrNotFound
+}
 func (f *fakeStore) CreateSession(_ context.Context, _ int64, th string, _ time.Time) error {
 	f.sessions[th] = true
 	return nil
@@ -1379,5 +1392,60 @@ func TestChangePassword(t *testing.T) {
 	w = e.req("POST", "/api/me/change-password", `{"old_password":"pw-benar","new_password":"baru123","confirm_password":"baru123"}`, c)
 	if w.Code != http.StatusOK {
 		t.Errorf("sukses harus 200, dapat %d: %s", w.Code, w.Body)
+	}
+}
+
+func TestAvatarsAndProfileUpdate(t *testing.T) {
+	e := newEnv(t)
+	c := e.login(t)
+
+	// 1. GET /api/avatars
+	w := e.req("GET", "/api/avatars", "", c)
+	if w.Code != http.StatusOK {
+		t.Fatalf("get avatars gagal: %d", w.Code)
+	}
+	var resAv struct {
+		Avatars []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+			URL  string `json:"url"`
+		} `json:"avatars"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resAv); err != nil {
+		t.Fatalf("unmarshal avatars gagal: %v", err)
+	}
+	if len(resAv.Avatars) != 24 {
+		t.Errorf("harus ada 24 avatar hewan, dapat %d", len(resAv.Avatars))
+	}
+
+	// 2. PATCH /api/me/profile (ubah nama)
+	w = e.req("PATCH", "/api/me/profile", `{"name":"Budi Baru"}`, c)
+	if w.Code != http.StatusOK {
+		t.Fatalf("patch profile gagal: %d: %s", w.Code, w.Body)
+	}
+
+	// 3. POST /api/me/avatar (pilih url hewan)
+	w = e.req("POST", "/api/me/avatar", `{"avatar_url":"/avatars/panda.svg"}`, c)
+	if w.Code != http.StatusOK {
+		t.Fatalf("post avatar json gagal: %d: %s", w.Code, w.Body)
+	}
+
+	// 4. Verifikasi lewat GET /api/me
+	wMe := e.req("GET", "/api/me", "", c)
+	if wMe.Code != http.StatusOK {
+		t.Fatalf("get me gagal: %d", wMe.Code)
+	}
+	var me struct {
+		Name      string `json:"name"`
+		AvatarURL string `json:"avatar_url"`
+	}
+	if err := json.Unmarshal(wMe.Body.Bytes(), &me); err != nil {
+		t.Fatalf("unmarshal me gagal: %v", err)
+	}
+	if me.Name != "Budi Baru" {
+		t.Errorf("ekspektasi nama 'Budi Baru', dapat %q", me.Name)
+	}
+	if me.AvatarURL != "/avatars/panda.svg" {
+		t.Errorf("ekspektasi avatar '/avatars/panda.svg', dapat %q", me.AvatarURL)
 	}
 }

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="48" fill="#FFF3E0"/>
+  <!-- Ears -->
+  <polygon points="20,40 32,15 48,32" fill="#E65100"/><polygon points="25,36 33,20 44,32" fill="#263238"/>
+  <polygon points="80,40 68,15 52,32" fill="#E65100"/><polygon points="75,36 67,20 56,32" fill="#263238"/>
+  <!-- Face -->
+  <circle cx="50" cy="54" r="32" fill="#FF7043"/>
+  <!-- White Cheeks -->
+  <path d="M20 56 Q35 75 50 68 Q65 75 80 56 Q75 82 50 84 Q25 82 20 56 Z" fill="#FFFFFF"/>
+  <!-- Eyes -->
+  <ellipse cx="36" cy="48" rx="3" ry="2" fill="#263238"/>
+  <ellipse cx="64" cy="48" rx="3" ry="2" fill="#263238"/>
+  <!-- Nose -->
+  <circle cx="50" cy="68" r="4" fill="#263238"/>
+</svg>

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="48" fill="#E8EAF6"/>
+  <!-- Big Ears -->
+  <ellipse cx="18" cy="48" rx="16" ry="20" fill="#9FA8DA"/><ellipse cx="18" cy="48" rx="10" ry="14" fill="#C5CAE9"/>
+  <ellipse cx="82" cy="48" rx="16" ry="20" fill="#9FA8DA"/><ellipse cx="82" cy="48" rx="10" ry="14" fill="#C5CAE9"/>
+  <!-- Head -->
+  <circle cx="50" cy="50" r="30" fill="#B0BEC5"/>
+  <!-- Eyes -->
+  <circle cx="38" cy="44" r="3" fill="#263238"/>
+  <circle cx="62" cy="44" r="3" fill="#263238"/>
+  <!-- Trunk -->
+  <path d="M46 50 Q50 68 46 76 Q54 78 54 70 Q54 60 54 50 Z" fill="#90A4AE"/>
+</svg>

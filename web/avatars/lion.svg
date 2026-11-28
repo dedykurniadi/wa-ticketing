@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="48" fill="#FFF3E0"/>
+  <!-- Mane -->
+  <circle cx="50" cy="50" r="38" fill="#FFA726"/>
+  <!-- Ears -->
+  <circle cx="30" cy="28" r="8" fill="#FB8C00"/><circle cx="30" cy="28" r="4" fill="#FFE082"/>
+  <circle cx="70" cy="28" r="8" fill="#FB8C00"/><circle cx="70" cy="28" r="4" fill="#FFE082"/>
+  <!-- Face -->
+  <circle cx="50" cy="52" r="28" fill="#FFE082"/>
+  <!-- Cheeks -->
+  <ellipse cx="40" cy="62" rx="6" ry="4" fill="#FFF9C4"/>
+  <ellipse cx="60" cy="62" rx="6" ry="4" fill="#FFF9C4"/>
+  <!-- Eyes -->
+  <circle cx="40" cy="48" r="3" fill="#3E2723"/>
+  <circle cx="60" cy="48" r="3" fill="#3E2723"/>
+  <!-- Nose & Mouth -->
+  <polygon points="47,56 53,56 50,60" fill="#E65100"/>
+  <path d="M47 62 Q50 65 53 62" stroke="#3E2723" stroke-width="1.5" fill="none"/>
+</svg>

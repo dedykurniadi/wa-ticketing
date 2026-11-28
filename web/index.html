@@ -32,7 +32,10 @@
     <button type="button" class="nav-btn" data-tab="services" title="Layanan" aria-label="Layanan" data-icon="service"></button>
     <button type="button" class="nav-btn" data-tab="reports" title="Laporan" aria-label="Laporan" data-icon="report"></button>
     <div style="flex: 1;"></div>
-    <button id="nav-settings-btn" type="button" class="nav-btn" title="Pengaturan" aria-label="Pengaturan" data-icon="gear"></button>
+    <button id="nav-settings-btn" type="button" class="nav-btn" data-rail="settings" title="Settings" aria-label="Settings" data-icon="gear"></button>
+    <button id="nav-profile-btn" type="button" class="nav-btn nav-avatar-btn" title="Profile" aria-label="Profile">
+      <img id="nav-my-avatar" class="nav-avatar-img" src="/avatars/lion.svg" alt="Avatar">
+    </button>
     <div id="nav-logo" class="nav-logo">
       <img src="/logo.png" alt="Logo">
     </div>
@@ -93,6 +96,83 @@
     <ul id="service-list" class="rows" hidden></ul>
     <ul id="contact-list" class="rows" hidden></ul>
     <ul id="ticket-list" class="rows" hidden></ul>
+
+    <div id="settings-sidebar" class="settings-side-pane" hidden>
+      <div class="settings-side-head">
+        <h2>Settings</h2>
+      </div>
+      <div class="search-row settings-search-row">
+        <div class="search-box">
+          <span data-icon="search"></span>
+          <input id="settings-search" type="search" placeholder="Search settings" aria-label="Search settings">
+        </div>
+      </div>
+      <div class="settings-side-scroll">
+        <div id="settings-notif-banner" class="settings-notif-card">
+          <span class="banner-icon" data-icon="notification"></span>
+          <div class="banner-body">
+            <strong>Choose your notifications</strong>
+            <span>Get notifications for messages, groups or your status.</span>
+            <a href="#notifications" class="banner-link" id="banner-choose-now">Choose now</a>
+          </div>
+          <button type="button" class="banner-close" id="banner-close-btn" aria-label="Tutup">✕</button>
+        </div>
+
+        <div id="settings-profile-card" class="settings-user-card-item" role="button" tabindex="0" title="Klik untuk ubah profil">
+          <div class="avatar-wrap">
+            <img id="settings-card-avatar" class="settings-avatar-circle" src="/avatars/lion.svg" alt="Avatar">
+          </div>
+          <div class="settings-user-info">
+            <strong id="settings-card-name"></strong>
+            <span id="settings-card-role" class="settings-user-sub"></span>
+          </div>
+        </div>
+
+        <nav class="settings-menu-nav">
+          <button type="button" class="settings-nav-item" data-set-view="account">
+            <span class="set-nav-icon" data-icon="key"></span>
+            <div class="set-nav-text">
+              <strong>Account</strong>
+              <span>Security notifications, change password</span>
+            </div>
+          </button>
+          <button type="button" class="settings-nav-item" data-set-view="chats">
+            <span class="set-nav-icon" data-icon="chat"></span>
+            <div class="set-nav-text">
+              <strong>Chats</strong>
+              <span>Theme, unread messages, read receipts</span>
+            </div>
+          </button>
+          <button type="button" class="settings-nav-item" data-set-view="notifications">
+            <span class="set-nav-icon" data-icon="notification"></span>
+            <div class="set-nav-text">
+              <strong>Notifications</strong>
+              <span>Messages, groups, sounds</span>
+            </div>
+          </button>
+          <button type="button" class="settings-nav-item" data-set-view="sync">
+            <span class="set-nav-icon" data-icon="refresh"></span>
+            <div class="set-nav-text">
+              <strong>Sync WhatsApp</strong>
+              <span>Sync contacts, groups, photos</span>
+            </div>
+          </button>
+          <button type="button" class="settings-nav-item admin-only-item" data-set-view="admin" hidden>
+            <span class="set-nav-icon" data-icon="business"></span>
+            <div class="set-nav-text">
+              <strong>Business & Admin tools</strong>
+              <span>System settings, import history (ZIP)</span>
+            </div>
+          </button>
+          <button type="button" class="settings-nav-item danger-nav-item" id="sidebar-logout-btn">
+            <span class="set-nav-icon danger-icon" data-icon="logout"></span>
+            <div class="set-nav-text">
+              <strong class="danger-text">Log out</strong>
+            </div>
+          </button>
+        </nav>
+      </div>
+    </div>
   </aside>
 
   <main id="main">
@@ -272,6 +352,150 @@
       </div>
       <div id="info-body"></div>
     </aside>
+
+    <section id="settings-view" hidden>
+      <!-- State Kosong: Persis gambar pengaturan.png -->
+      <div id="settings-stage-empty">
+        <div class="settings-big-gear" data-icon="gear"></div>
+        <h2>Settings</h2>
+      </div>
+
+      <!-- Sub-view Profil Pengguna -->
+      <div id="settings-sub-profile" class="settings-sub-stage" hidden>
+        <header class="settings-stage-head">
+          <button type="button" class="icon-btn settings-sub-back" aria-label="Kembali">←</button>
+          <h3>Profile</h3>
+        </header>
+        <div class="settings-stage-body profile-stage-body">
+          <div class="profile-avatar-editor">
+            <div class="profile-big-avatar-wrap">
+              <img id="profile-big-avatar" class="profile-avatar-img" src="/avatars/lion.svg" alt="Avatar">
+              <button type="button" id="change-avatar-btn" class="avatar-camera-overlay" title="Ganti foto profil" aria-label="Ganti foto profil">
+                <span data-icon="camera"></span>
+                <span>CHANGE AVATAR</span>
+              </button>
+            </div>
+          </div>
+          <div class="profile-form-section">
+            <label class="settings-field-lbl">Your name</label>
+            <div class="profile-name-row">
+              <input type="text" id="profile-name-input" maxlength="100" autocomplete="off">
+              <button type="button" id="save-name-btn" class="icon-btn-text" title="Simpan Nama">Simpan</button>
+            </div>
+            <p class="settings-hint">This is not your username or pin. This name will be visible to your team.</p>
+          </div>
+          <div class="profile-form-section">
+            <label class="settings-field-lbl">Username</label>
+            <div class="profile-readonly-val" id="profile-username-val"></div>
+          </div>
+          <div class="profile-form-section">
+            <label class="settings-field-lbl">Role</label>
+            <div class="profile-readonly-val"><span id="profile-role-val" class="badge"></span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-view Akun & Keamanan (Ganti Password) -->
+      <div id="settings-sub-account" class="settings-sub-stage" hidden>
+        <header class="settings-stage-head">
+          <button type="button" class="icon-btn settings-sub-back" aria-label="Kembali">←</button>
+          <h3>Account & Security</h3>
+        </header>
+        <div class="settings-stage-body">
+          <div class="settings-card-section">
+            <h4>Change Password</h4>
+            <form id="stage-chpass-form">
+              <label>Current Password
+                <input type="password" id="stage-chpass-old" autocomplete="current-password" required>
+              </label>
+              <label>New Password
+                <input type="password" id="stage-chpass-new" autocomplete="new-password" minlength="6" required>
+              </label>
+              <label>Confirm New Password
+                <input type="password" id="stage-chpass-confirm" autocomplete="new-password" minlength="6" required>
+              </label>
+              <p id="stage-chpass-error" class="error" role="alert"></p>
+              <button type="submit" class="primary" style="margin-top: 8px;">Save Password</button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-view Chats -->
+      <div id="settings-sub-chats" class="settings-sub-stage" hidden>
+        <header class="settings-stage-head">
+          <button type="button" class="icon-btn settings-sub-back" aria-label="Kembali">←</button>
+          <h3>Chats</h3>
+        </header>
+        <div class="settings-stage-body">
+          <div class="settings-card-section">
+            <h4>Theme</h4>
+            <div class="settings-row-action">
+              <span>Dark / Light Mode</span>
+              <button type="button" id="stage-theme-btn" class="sec-btn">Toggle Theme</button>
+            </div>
+          </div>
+          <div class="settings-card-section">
+            <h4>Unread Messages</h4>
+            <p class="settings-hint">Configure how unread count is tracked across team agents.</p>
+            <div class="settings-row-action">
+              <span>Unread Tracking Mode</span>
+              <button type="button" id="stage-unread-mode-btn" class="sec-btn">Configure</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-view Notifications -->
+      <div id="settings-sub-notifications" class="settings-sub-stage" hidden>
+        <header class="settings-stage-head">
+          <button type="button" class="icon-btn settings-sub-back" aria-label="Kembali">←</button>
+          <h3>Notifications</h3>
+        </header>
+        <div class="settings-stage-body">
+          <div class="settings-card-section">
+            <h4>Sounds & Alerts</h4>
+            <label class="check"><input type="checkbox" id="pref-sound" checked> Play sound for incoming messages</label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-view Sync WhatsApp -->
+      <div id="settings-sub-sync" class="settings-sub-stage" hidden>
+        <header class="settings-stage-head">
+          <button type="button" class="icon-btn settings-sub-back" aria-label="Kembali">←</button>
+          <h3>Sync WhatsApp</h3>
+        </header>
+        <div class="settings-stage-body">
+          <div class="settings-card-section">
+            <h4>WhatsApp Synchronization</h4>
+            <p class="settings-hint">Sync chats, contacts, groups, and profile pictures from Evolution API.</p>
+            <button type="button" id="stage-sync-btn" class="primary">Sync Contacts, Groups & Photos</button>
+            <div id="stage-sync-status" class="sync-status-box" style="margin-top: 14px;" hidden></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-view Admin Tools -->
+      <div id="settings-sub-admin" class="settings-sub-stage" hidden>
+        <header class="settings-stage-head">
+          <button type="button" class="icon-btn settings-sub-back" aria-label="Kembali">←</button>
+          <h3>Business & Admin Tools</h3>
+        </header>
+        <div class="settings-stage-body">
+          <div class="settings-card-section">
+            <h4>Import WhatsApp History (ZIP)</h4>
+            <p class="settings-hint">Import backup zip (db.sqlite & media) directly to system in background.</p>
+            <button type="button" id="stage-open-import-btn" class="primary">Open Import Tool</button>
+          </div>
+          <div class="settings-card-section">
+            <h4>System & Gateway Settings</h4>
+            <p class="settings-hint">Configure Evolution instance, read receipt mode, and system parameters.</p>
+            <button type="button" id="stage-open-sys-btn" class="sec-btn">System Configuration</button>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 </div>
 
@@ -584,6 +808,39 @@
       <button id="chpass-submit" type="submit" class="primary">Simpan Password</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="avatar-picker-dlg">
+  <div class="dlg-content avatar-picker-content">
+    <div class="dlg-header">
+      <h3>Pilih Avatar Profil</h3>
+      <button type="button" class="icon-btn-sm" id="avatar-picker-close-btn" aria-label="Tutup">✕</button>
+    </div>
+    <div class="avatar-picker-body">
+      <!-- Upload Opsi Sendiri -->
+      <div class="avatar-upload-box">
+        <input type="file" id="custom-avatar-file" accept="image/png,image/jpeg,image/webp" hidden>
+        <button type="button" id="upload-avatar-trigger-btn" class="sec-btn">
+          <span data-icon="upload"></span> Unggah Foto dari Komputer
+        </button>
+        <span class="settings-hint">Format JPG, PNG, atau WebP (maks. 5MB)</span>
+      </div>
+
+      <!-- Preview Terpilih -->
+      <div class="avatar-preview-row">
+        <span class="preview-label">Avatar Terpilih:</span>
+        <img id="avatar-live-preview" class="avatar-circle-lg" src="/avatars/lion.svg" alt="Preview">
+      </div>
+
+      <!-- Grid 24 Hewan -->
+      <div class="avatar-picker-section-title">Pilih salah satu dari 24 avatar hewan:</div>
+      <div class="animal-avatar-grid" id="animal-grid"></div>
+    </div>
+    <div class="dlg-actions avatar-dlg-actions">
+      <button type="button" id="avatar-picker-cancel-btn">Batal</button>
+      <button type="button" id="avatar-picker-save-btn" class="primary">Gunakan Avatar Ini</button>
+    </div>
+  </div>
 </dialog>
 
 <div id="toast" role="status"></div>

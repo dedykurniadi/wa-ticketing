@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="48" fill="#E8F5E9"/>
+  <!-- Bulging Eyes -->
+  <circle cx="32" cy="32" r="14" fill="#66BB6A"/><circle cx="32" cy="32" r="9" fill="#FFFFFF"/><circle cx="32" cy="32" r="4" fill="#1B5E20"/>
+  <circle cx="68" cy="32" r="14" fill="#66BB6A"/><circle cx="68" cy="32" r="9" fill="#FFFFFF"/><circle cx="68" cy="32" r="4" fill="#1B5E20"/>
+  <!-- Head -->
+  <ellipse cx="50" cy="56" rx="36" ry="26" fill="#81C784"/>
+  <!-- Cheeks -->
+  <circle cx="24" cy="58" r="5" fill="#FF8A80" opacity="0.6"/>
+  <circle cx="76" cy="58" r="5" fill="#FF8A80" opacity="0.6"/>
+  <!-- Big Smile -->
+  <path d="M28 58 Q50 78 72 58" stroke="#2E7D32" stroke-width="2.5" fill="none"/>
+</svg>
