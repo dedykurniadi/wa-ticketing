@@ -252,17 +252,44 @@ $('#theme-btn').addEventListener('click', () => {
   toast('Tema ' + (next === 'dark' ? 'gelap' : 'terang'));
 });
 
+let isUnloading = false;
+window.addEventListener('beforeunload', () => { isUnloading = true; });
+window.addEventListener('pagehide', () => { isUnloading = true; });
+
+function hideWSStatus() {
+  clearTimeout(state.wsBannerTimer);
+  state.wsBannerTimer = null;
+  const el = $('#ws-status');
+  if (el) el.hidden = true;
+}
+
+function showWSStatusSoon(delay = 2000) {
+  if (isUnloading || !state.me) return;
+  if (state.ws && state.ws.readyState === WebSocket.OPEN) return;
+  if (state.wsBannerTimer) return;
+  state.wsBannerTimer = setTimeout(() => {
+    state.wsBannerTimer = null;
+    if (isUnloading || !state.me) return;
+    if (state.ws && state.ws.readyState === WebSocket.OPEN) return;
+    const el = $('#ws-status');
+    if (el) el.hidden = false;
+  }, delay);
+}
+
 function clearWSTimers() {
   clearTimeout(state.wsTimer);
   clearTimeout(state.wsConnectTimer);
   clearTimeout(state.wsProbeTimer);
+  clearTimeout(state.wsBannerTimer);
   state.wsTimer = null;
   state.wsConnectTimer = null;
   state.wsProbeTimer = null;
+  state.wsBannerTimer = null;
 }
 
 function showLogin() {
   clearWSTimers();
+  hideWSStatus();
   if (state.ws) { const ws = state.ws; state.ws = null; try { ws.close(); } catch {} }
   state.me = null;
   state.roTicket = null;
@@ -3958,6 +3985,7 @@ function scheduleWSProbe() {
 }
 
 function connectEvents() {
+  if (isUnloading) return;
   clearWSTimers();
   if (state.ws) { const old = state.ws; state.ws = null; try { old.close(); } catch {} }
   if (!state.me) return;
@@ -3967,7 +3995,7 @@ function connectEvents() {
   try {
     ws = new WebSocket(`${proto}//${location.host}/api/ws`);
   } catch {
-    $('#ws-status').hidden = false;
+    showWSStatusSoon(1500);
     scheduleWSReconnect(false);
     return;
   }
@@ -3978,7 +4006,7 @@ function connectEvents() {
     if (state.ws !== ws || ws.readyState !== WebSocket.CONNECTING) return;
     state.ws = null;
     try { ws.close(); } catch {}
-    $('#ws-status').hidden = false;
+    showWSStatusSoon(0);
     scheduleWSReconnect(false);
   }, 8000);
 
@@ -3986,7 +4014,7 @@ function connectEvents() {
     if (state.ws !== ws) return;
     clearWSTimers();
     state.wsDelay = 1000;
-    $('#ws-status').hidden = true;
+    hideWSStatus();
     if (!isNOC()) loadChats().catch(() => {});
     if (state.tab === 'tickets') loadTickets();
     if (state.cur) appendNew();
@@ -4008,8 +4036,8 @@ function connectEvents() {
     clearTimeout(state.wsConnectTimer);
     state.wsConnectTimer = null;
     state.ws = null;
-    if (!state.me) return;
-    $('#ws-status').hidden = false;
+    if (!state.me || isUnloading) return;
+    showWSStatusSoon(2000);
     scheduleWSReconnect(false);
   };
 }
@@ -4017,6 +4045,7 @@ function connectEvents() {
 $('#ws-retry').addEventListener('click', () => {
   if (!state.me) return;
   state.wsDelay = 1000;
+  hideWSStatus();
   connectEvents();
 });
 window.addEventListener('online', () => {
