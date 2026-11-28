@@ -493,11 +493,24 @@ async function loadChats() {
 }
 
 $('#search').addEventListener('input', () => {
+  const val = $('#search').value;
+  const clearBtn = $('#search-clear');
+  if (clearBtn) clearBtn.hidden = !val;
   if (state.tab === 'contacts') loadContactsSoon();
   else if (state.tab === 'tickets') loadTicketsSoon();
   else if (state.tab === 'services') loadServicesSoon();
   else refreshChatsSoon();
 });
+// tombol clear search
+const _searchClear = $('#search-clear');
+if (_searchClear) {
+  _searchClear.addEventListener('click', () => {
+    $('#search').value = '';
+    _searchClear.hidden = true;
+    $('#search').dispatchEvent(new Event('input'));
+    $('#search').focus();
+  });
+}
 
 // ---------- chip & tab kontak ----------
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -884,27 +897,85 @@ function renderContactDetailPanel(d, customers = []) {
         rightBody.replaceChildren(el('p', { class: 'hint ct-empty' }, 'Belum ada media yang dikirim kontak ini.'));
         return;
       }
-      rightBody.replaceChildren(el('div', { class: 'ct-media-grid' }, ...items.map((m) => {
-        const src = `/api/media/${m.id}`;
-        if (m.kind === 'image' || m.kind === 'sticker') {
-          return el('button', {
-            type: 'button', class: 'ct-media-tile', title: m.file_name || fmtRelTime(m.sent_at),
-            onclick: () => openLightbox(src, m.file_name || ''),
-          }, el('img', { src: `/api/media/${m.id}?thumb=1`, loading: 'lazy', alt: m.file_name || 'gambar' }));
+      // sub-tab: semua, gambar, video, dokumen
+      const mediaSubTabs = ['all', 'image', 'video', 'doc'];
+      const mediaSubLabels = { all: 'Semua', image: 'Gambar', video: 'Video', doc: 'Dokumen' };
+      if (!state.mediaSubTab) state.mediaSubTab = 'all';
+      const subTabBar = el('div', { class: 'ct-media-subtabs' });
+      const renderSubTabs = () => {
+        subTabBar.replaceChildren(...mediaSubTabs.map((k) => el('button', {
+          type: 'button', class: 'ct-media-stab' + (state.mediaSubTab === k ? ' on' : ''),
+          onclick: () => { state.mediaSubTab = k; renderMediaContent(); },
+        }, mediaSubLabels[k])));
+      };
+
+      const renderMediaContent = () => {
+        renderSubTabs();
+        const filter = state.mediaSubTab;
+        let filtered = items;
+        if (filter === 'image') filtered = items.filter((m) => m.kind === 'image' || m.kind === 'sticker');
+        else if (filter === 'video') filtered = items.filter((m) => m.kind === 'video');
+        else if (filter === 'doc') filtered = items.filter((m) => m.kind !== 'image' && m.kind !== 'sticker' && m.kind !== 'video');
+
+        if (!filtered.length) {
+          rightBody.querySelector('.ct-media-timeline')?.replaceWith(el('div', { class: 'ct-media-timeline' }, el('p', { class: 'hint ct-empty' }, 'Tidak ada item di kategori ini.')));
+          return;
         }
-        if (m.kind === 'video') {
-          return el('button', {
-            type: 'button', class: 'ct-media-tile ct-media-doc', title: m.file_name || 'Video',
-            onclick: () => window.open(src, '_blank', 'noopener'),
-          }, el('span', { class: 'ct-m-kind' }, 'VIDEO'), el('span', { class: 'ct-m-name' }, m.file_name || fmtRelTime(m.sent_at)));
+
+        // Grouping berdasarkan tanggal
+        const fmtGroup = (iso) => {
+          if (!iso) return 'Tanggal tidak diketahui';
+          const d = new Date(iso);
+          const now = new Date();
+          const isThisYear = d.getFullYear() === now.getFullYear();
+          return isThisYear
+            ? d.toLocaleDateString('id-ID', { month: 'long', day: 'numeric' })
+            : d.toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' });
+        };
+        const groups = new Map();
+        for (const m of filtered) {
+          const key = fmtGroup(m.sent_at);
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(m);
         }
-        return el('a', {
-          class: 'ct-media-tile ct-media-doc',
-          href: src + (m.mime === 'application/pdf' ? '' : '?download=1'),
-          onclick: m.mime === 'application/pdf' ? (e) => { e.preventDefault(); openPDF(src, m.file_name || 'dokumen.pdf'); } : undefined,
-        }, el('span', { class: 'ct-m-kind' }, (m.kind || 'DOC').toUpperCase()),
-          el('span', { class: 'ct-m-name' }, m.file_name || fmtRelTime(m.sent_at)));
-      })));
+
+        const timeline = el('div', { class: 'ct-media-timeline' });
+        for (const [dateLabel, groupItems] of groups) {
+          const isGrid = groupItems.some((m) => m.kind === 'image' || m.kind === 'sticker' || m.kind === 'video');
+          const grid = el('div', { class: isGrid ? 'ct-media-grid' : 'ct-media-docs' },
+            ...groupItems.map((m) => {
+              const src = `/api/media/${m.id}`;
+              if (m.kind === 'image' || m.kind === 'sticker') {
+                return el('button', {
+                  type: 'button', class: 'ct-media-tile', title: m.file_name || fmtRelTime(m.sent_at),
+                  onclick: () => openLightbox(src, m.file_name || ''),
+                }, el('img', { src: `/api/media/${m.id}?thumb=1`, loading: 'lazy', alt: m.file_name || 'gambar' }));
+              }
+              if (m.kind === 'video') {
+                return el('button', {
+                  type: 'button', class: 'ct-media-tile ct-media-doc', title: m.file_name || 'Video',
+                  onclick: () => window.open(src, '_blank', 'noopener'),
+                }, el('span', { class: 'ct-m-kind' }, 'VIDEO'), el('span', { class: 'ct-m-name' }, m.file_name || fmtRelTime(m.sent_at)));
+              }
+              return el('a', {
+                class: 'ct-media-tile ct-media-doc',
+                href: src + (m.mime === 'application/pdf' ? '' : '?download=1'),
+                onclick: m.mime === 'application/pdf' ? (e) => { e.preventDefault(); openPDF(src, m.file_name || 'dokumen.pdf'); } : undefined,
+              }, el('span', { class: 'ct-m-kind' }, (m.kind || 'DOC').toUpperCase()),
+                el('span', { class: 'ct-m-name' }, m.file_name || fmtRelTime(m.sent_at)));
+            }));
+          timeline.append(
+            el('div', { class: 'ct-media-group' },
+              el('div', { class: 'ct-media-date' }, dateLabel),
+              grid));
+        }
+        const existing = rightBody.querySelector('.ct-media-timeline');
+        if (existing) existing.replaceWith(timeline);
+        else rightBody.append(timeline);
+      };
+
+      rightBody.replaceChildren(subTabBar, el('div', { class: 'ct-media-timeline' }));
+      renderMediaContent();
       return;
     }
 
@@ -1351,6 +1422,10 @@ function openChat(c, opts = {}) {
   $('#app').classList.add('show-chat');
   $('#chat-title').textContent = chatTitle(c);
   $('#chat-sub').textContent = chatSubtitle(c);
+  // personal chat: chat-sub bisa di-klik untuk copy nomor
+  const chatSubEl = $('#chat-sub');
+  if (c.type === 'personal') chatSubEl.setAttribute('data-copyable', '1');
+  else chatSubEl.removeAttribute('data-copyable');
   if (prevId !== c.id) {
     $('#head-avatar').replaceWith(Object.assign(avatar(c.jid, c.name, c.type), { id: 'head-avatar' }));
   }
@@ -1385,6 +1460,28 @@ $('#back').addEventListener('click', () => {
     markTicketRow();
   }
   $('#app').classList.remove('show-chat');
+});
+
+// klik chat-title / head-avatar membuka kontak atau info grup
+function openCurrentChatInfo() {
+  const c = state.cur;
+  if (!c) return;
+  if (c.type === 'personal') openContactDetail(c.jid);
+  else openInfo(false, c);
+}
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#chat-title') || e.target.closest('#head-avatar')) {
+    openCurrentChatInfo();
+  }
+});
+// klik chat-sub copy nomor telepon (personal saja)
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#chat-sub')) return;
+  const c = state.cur;
+  if (!c || c.type !== 'personal') return;
+  const num = jidNumber(c.jid);
+  if (!num) return;
+  navigator.clipboard.writeText('+' + num).then(() => toast('Nomor +' + num + ' disalin')).catch(() => {});
 });
 
 function chatMessagesEndpoint() {
@@ -3630,14 +3727,6 @@ async function openInfo(sync = false, targetChat = null) {
     body.replaceChildren(el('p', { class: 'error', style: 'padding:16px' }, err.message));
   }
 }
-$('#info-btn').addEventListener('click', () => {
-  if (isNOC() && state.roTicket) {
-    if ($('#info').hidden) openTicket(state.roTicket.id);
-    else $('#info').hidden = true;
-    return;
-  }
-  $('#info').hidden ? openInfo() : ($('#info').hidden = true);
-});
 $('#info-close').addEventListener('click', () => {
   $('#info').hidden = true;
   if ($('#info').classList.contains('full')) {
@@ -4805,7 +4894,6 @@ async function boot() {
   $('#admin-group').hidden = state.me.role !== 'admin';
   $('#settings-btn').hidden = state.me.role !== 'admin';
   $('#import-btn').hidden = state.me.role !== 'admin';
-  $('#info-btn').title = isNOC() ? 'Detail tiket' : 'Info grup / kontak';
   if (isNOC()) {
     $('#search').placeholder = 'Cari tiket';
     setTab('tickets');

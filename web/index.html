@@ -53,6 +53,7 @@
       <div class="search-box">
         <span data-icon="search"></span>
         <input id="search" type="search" placeholder="Cari chat atau pesan" aria-label="Cari">
+        <button id="search-clear" class="search-clear" type="button" aria-label="Hapus pencarian" hidden>✕</button>
       </div>
     </div>
     <div class="chips" role="tablist">
@@ -275,7 +276,7 @@
         <button id="select-btn" class="icon-btn" type="button" title="Pilih beberapa pesan untuk tiket" aria-label="Pilih pesan" data-icon="check"></button>
         <button id="analyze" class="icon-btn txt" type="button" title="Analisa percakapan (sesuai filter) dengan AI" aria-label="Analisa AI" hidden>AI</button>
         <button id="export" class="icon-btn" type="button" title="Salin percakapan (sesuai filter) sebagai teks untuk AI" aria-label="Salin untuk AI" data-icon="copy"></button>
-        <button id="info-btn" class="icon-btn" type="button" title="Info grup / kontak" aria-label="Info" data-icon="info"></button>
+
       </header>
 
       <div id="svc-bar" hidden>
@@ -352,6 +353,7 @@
       </div>
       <div id="info-body"></div>
     </aside>
+
 
     <section id="settings-view" hidden>
       <!-- State Kosong: Persis gambar pengaturan.png -->
