@@ -137,6 +137,9 @@ func (e *Evolution) ParseWebhook(body []byte) (*Event, error) {
 		for _, raw := range items {
 			if u, ok := parseStatusUpdate(raw); ok {
 				ev.Updates = append(ev.Updates, u)
+				if !u.FromMe && u.Status >= 3 && u.ChatJID != "" {
+					ev.ReadChats = append(ev.ReadChats, u.ChatJID)
+				}
 			}
 		}
 	case "messages.delete":
@@ -241,6 +244,7 @@ func parseStatusUpdate(raw json.RawMessage) (MessageStatusUpdate, bool) {
 	if jid == "" {
 		jid = preferPhoneJID(d.RemoteJID, d.RemoteJIDAlt)
 	}
+	jid = CleanJID(jid)
 	fromMe := d.Key.FromMe || d.FromMe
 	st := parseWAStatus(d.Status)
 	if up := parseWAStatus(d.Update.Status); up > st {

@@ -465,3 +465,57 @@ func (e *Evolution) DeleteMessage(ctx context.Context, key MessageKey, participa
 	}
 	return e.call(ctx, http.MethodDelete, path, body, nil)
 }
+
+// FetchChats mengambil daftar chat beserta unreadCount dari Evolution API.
+func (e *Evolution) FetchChats(ctx context.Context) ([]ChatSummaryInfo, error) {
+	if e.baseURL == "" || e.instance == "" {
+		return nil, errors.New("evolution belum dikonfigurasi (EVOLUTION_BASE_URL / EVOLUTION_INSTANCE)")
+	}
+	var rawList []json.RawMessage
+	path := "/chat/findChats/" + url.PathEscape(e.instance)
+	if err := e.call(ctx, http.MethodPost, path, map[string]any{}, &rawList); err != nil {
+		return nil, err
+	}
+	out := make([]ChatSummaryInfo, 0, len(rawList))
+	seen := make(map[string]bool, len(rawList))
+	for _, raw := range rawList {
+		var item struct {
+			ID          *string `json:"id"`
+			RemoteJID   string  `json:"remoteJid"`
+			UnreadCount *int    `json:"unreadCount"`
+			LastMessage struct {
+				Key struct {
+					RemoteJID string `json:"remoteJid"`
+					SenderPN  string `json:"senderPn"`
+				} `json:"key"`
+			} `json:"lastMessage"`
+		}
+		if err := json.Unmarshal(raw, &item); err != nil {
+			continue
+		}
+		jid := item.RemoteJID
+		if jid == "" && item.ID != nil {
+			jid = *item.ID
+		}
+		if jid == "" {
+			jid = item.LastMessage.Key.RemoteJID
+		}
+		if senderPn := item.LastMessage.Key.SenderPN; senderPn != "" && strings.HasSuffix(senderPn, "@s.whatsapp.net") {
+			jid = senderPn
+		}
+		jid = CleanJID(jid)
+		if _, ok := classifyJID(jid); !ok || seen[jid] {
+			continue
+		}
+		seen[jid] = true
+		unread := 0
+		if item.UnreadCount != nil {
+			unread = *item.UnreadCount
+		}
+		out = append(out, ChatSummaryInfo{
+			JID:         jid,
+			UnreadCount: unread,
+		})
+	}
+	return out, nil
+}

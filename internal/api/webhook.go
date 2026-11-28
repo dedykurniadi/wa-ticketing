@@ -126,6 +126,9 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if h.OnUpdated != nil {
 				h.OnUpdated(chatID, msgID)
 			}
+			if !u.FromMe && u.Status >= 3 && h.OnChatRead != nil {
+				h.OnChatRead(chatID)
+			}
 		}
 	}
 	for _, d := range ev.Deletes {

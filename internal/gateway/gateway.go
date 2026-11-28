@@ -112,6 +112,22 @@ type Contact struct {
 	PictureURL string
 }
 
+// CleanJID menghapus sufiks perangkat (:device) dari JID WhatsApp.
+func CleanJID(jid string) string {
+	if i := strings.IndexByte(jid, ':'); i >= 0 {
+		if at := strings.IndexByte(jid, '@'); at > i {
+			return jid[:i] + jid[at:]
+		}
+	}
+	return jid
+}
+
+// ChatSummaryInfo menyimpan info ringkas chat beserta jumlah pesan yang belum dibaca dari WhatsApp.
+type ChatSummaryInfo struct {
+	JID         string
+	UnreadCount int
+}
+
 // PhoneFromJID mengembalikan nomor (angka saja) dari JID @s.whatsapp.net, selain itu "".
 func PhoneFromJID(jid string) string {
 	const suffix = "@s.whatsapp.net"
@@ -211,6 +227,9 @@ type Gateway interface {
 
 	// DownloadMedia mengambil berkas lampiran suatu pesan.
 	DownloadMedia(ctx context.Context, key MessageKey) (*MediaFile, error)
+
+	// FetchChats mengambil ringkasan chat dan status unread count dari gateway WhatsApp.
+	FetchChats(ctx context.Context) ([]ChatSummaryInfo, error)
 
 	// MarkRead mengirim tanda pesan sudah dibaca (centang biru) ke WhatsApp.
 	MarkRead(ctx context.Context, keys []MessageKey) error

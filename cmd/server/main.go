@@ -128,6 +128,7 @@ func run(log *slog.Logger) error {
 		Context:    ctx,
 		FetchImage: imgFetcher.Image,
 		OnDone:     func() { hub.Publish(realtime.Event{Type: "chats"}) },
+		OnChatRead: func(chatID int64) { hub.Publish(realtime.Event{Type: "chats", ChatID: chatID}) },
 		Log:        log,
 	}
 	go syncer.Loop(ctx, 6*time.Hour)

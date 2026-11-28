@@ -885,3 +885,77 @@ func TestInteractiveMessages(t *testing.T) {
 		t.Errorf("body tidak memuat konten interaktif: %q", m.Body)
 	}
 }
+
+func TestFetchChats(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			t.Errorf("method %s, ingin POST", r.Method)
+		}
+		if r.URL.Path != "/chat/findChats/inst1" {
+			t.Errorf("path %s, ingin /chat/findChats/inst1", r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[
+			{
+				"id": null,
+				"unreadCount": 0,
+				"lastMessage": {
+					"key": {
+						"remoteJid": "257646514942081:1@lid",
+						"senderPn": "6281268101787:2@s.whatsapp.net"
+					},
+					"status": "READ"
+				}
+			},
+			{
+				"id": null,
+				"unreadCount": 3,
+				"lastMessage": {
+					"key": {
+						"remoteJid": "120363230011206663@g.us"
+					}
+				}
+			}
+		]`))
+	}))
+	defer srv.Close()
+
+	ev := NewEvolution(srv.URL, "kunci", "inst1")
+	chats, err := ev.FetchChats(context.Background())
+	if err != nil {
+		t.Fatalf("FetchChats gagal: %v", err)
+	}
+	if len(chats) != 2 {
+		t.Fatalf("panjang chats = %d, ingin 2", len(chats))
+	}
+	if chats[0].JID != "6281268101787@s.whatsapp.net" || chats[0].UnreadCount != 0 {
+		t.Errorf("chats[0] = %+v, ingin 6281268101787@s.whatsapp.net unread 0", chats[0])
+	}
+	if chats[1].JID != "120363230011206663@g.us" || chats[1].UnreadCount != 3 {
+		t.Errorf("chats[1] = %+v, ingin 120363230011206663@g.us unread 3", chats[1])
+	}
+}
+
+func TestMessagesUpdateReadSetsReadChats(t *testing.T) {
+	gw := NewEvolution("http://localhost:8080", "k", "inst1")
+	raw := []byte(`{
+		"event": "messages.update",
+		"instance": "inst1",
+		"data": {
+			"keyId": "AC3A6DC0998117D0E00B4A310CFE42EB",
+			"remoteJid": "257646514942081@lid",
+			"fromMe": false,
+			"status": "READ"
+		}
+	}`)
+	ev, err := gw.ParseWebhook(raw)
+	if err != nil {
+		t.Fatalf("ParseWebhook gagal: %v", err)
+	}
+	if len(ev.Updates) != 1 {
+		t.Fatalf("Updates = %d, ingin 1", len(ev.Updates))
+	}
+	if len(ev.ReadChats) != 1 || ev.ReadChats[0] != "257646514942081@lid" {
+		t.Errorf("ReadChats = %v, ingin [257646514942081@lid]", ev.ReadChats)
+	}
+}

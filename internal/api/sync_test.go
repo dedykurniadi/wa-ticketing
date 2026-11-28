@@ -17,9 +17,11 @@ type syncGW struct {
 	groupInfo  map[string]*gateway.Group
 	contacts   []gateway.Contact
 	messages   []gateway.Message
+	chats      []gateway.ChatSummaryInfo
 	groupsErr  error
 	contactErr error
 	msgErr     error
+	chatErr    error
 	calls      atomic.Int32
 	block      chan struct{}
 }
@@ -43,6 +45,9 @@ func (g *syncGW) FetchContacts(context.Context) ([]gateway.Contact, error) {
 func (g *syncGW) FetchMessages(context.Context, time.Time, int) ([]gateway.Message, error) {
 	return g.messages, g.msgErr
 }
+func (g *syncGW) FetchChats(context.Context) ([]gateway.ChatSummaryInfo, error) {
+	return g.chats, g.chatErr
+}
 
 type syncStoreFake struct {
 	groups, contacts int
@@ -51,6 +56,7 @@ type syncStoreFake struct {
 	seen             map[string]bool
 	jobs             []model.PictureJob
 	pics             []string
+	readJIDs         []string
 }
 
 func (s *syncStoreFake) SaveMessage(_ context.Context, m gateway.Message) (model.SavedMessage, error) {
@@ -91,6 +97,10 @@ func (s *syncStoreFake) SavePicture(_ context.Context, jid, mime string, data []
 func (s *syncStoreFake) UpsertContacts(_ context.Context, cs []gateway.Contact) (int, error) {
 	s.contacts = len(cs)
 	return len(cs), nil
+}
+func (s *syncStoreFake) MarkChatReadByJID(_ context.Context, jid string) (int64, bool, error) {
+	s.readJIDs = append(s.readJIDs, jid)
+	return 42, true, nil
 }
 
 func waitIdle(t *testing.T, s *Syncer) SyncStatus {
@@ -231,5 +241,31 @@ func TestSyncPictures(t *testing.T) {
 	}
 	if len(st.pics) != 2 {
 		t.Fatalf("tersimpan %v", st.pics)
+	}
+}
+
+func TestSyncChatsReadStatus(t *testing.T) {
+	gw := &syncGW{
+		chats: []gateway.ChatSummaryInfo{
+			{JID: "62812@s.whatsapp.net", UnreadCount: 0},
+			{JID: "62813@s.whatsapp.net", UnreadCount: 5},
+		},
+	}
+	st := &syncStoreFake{}
+	var readCalled int64
+	s := &Syncer{
+		Gateway: gw,
+		Store:   st,
+		OnChatRead: func(chatID int64) {
+			readCalled = chatID
+		},
+	}
+	s.Start()
+	waitIdle(t, s)
+	if len(st.readJIDs) != 1 || st.readJIDs[0] != "62812@s.whatsapp.net" {
+		t.Errorf("readJIDs = %v, ingin [62812@s.whatsapp.net]", st.readJIDs)
+	}
+	if readCalled != 42 {
+		t.Errorf("readCalled = %d, ingin 42", readCalled)
 	}
 }

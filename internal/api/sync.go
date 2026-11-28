@@ -29,6 +29,7 @@ type SyncStore interface {
 	PicturesToFetch(ctx context.Context, limit int) ([]model.PictureJob, error)
 	SavePicture(ctx context.Context, jid, mime string, data []byte, sha, sourceURL string) error
 	SaveMessage(ctx context.Context, m gateway.Message) (model.SavedMessage, error)
+	MarkChatReadByJID(ctx context.Context, chatJID string) (chatID int64, changed bool, err error)
 }
 
 type SyncStatus struct {
@@ -51,6 +52,7 @@ type Syncer struct {
 	Context       context.Context           // konteks siklus hidup server; opsional (default context.Background)
 	OnDone        func()                    // dipanggil setelah selesai (mis. menyegarkan UI); boleh nil
 	OnMessage     func(model.SavedMessage)  // dipanggil untuk setiap pesan baru yang tersimpan saat catch-up; boleh nil
+	OnChatRead    func(chatID int64)        // dipanggil saat status baca chat terbarui; boleh nil
 	Log           *slog.Logger
 	Debounce      time.Duration // jeda untuk Trigger; default 8 detik
 	MessageWindow time.Duration // mundur berapa lama untuk catch-up pesan; default 72 jam
@@ -272,6 +274,26 @@ func (s *Syncer) runOnce() {
 		pctx, pcancel := context.WithTimeout(ctx, 45*time.Second)
 		picturesN = s.syncPictures(pctx)
 		pcancel()
+	}
+
+	// 4. Sinkronisasi status baca chat dari gateway.
+	chctx, chcancel := context.WithTimeout(ctx, 30*time.Second)
+	chatSummaries, cherr := s.Gateway.FetchChats(chctx)
+	chcancel()
+	if cherr != nil {
+		errs = append(errs, fmt.Errorf("chat: %w", cherr))
+	} else {
+		for _, ch := range chatSummaries {
+			if ctx.Err() != nil {
+				return
+			}
+			if ch.UnreadCount == 0 && ch.JID != "" {
+				cid, changed, rerr := s.Store.MarkChatReadByJID(ctx, ch.JID)
+				if rerr == nil && changed && s.OnChatRead != nil {
+					s.OnChatRead(cid)
+				}
+			}
+		}
 	}
 
 	now := time.Now().UTC()

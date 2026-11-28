@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"wa-ticketing/internal/gateway"
 	"wa-ticketing/internal/model"
 )
 
@@ -75,6 +76,7 @@ func (s *Store) SaveSettings(ctx context.Context, agentID int64, in model.AppSet
 // UpdateMessageStatus menaikkan wa_status pesan secara monoton (tidak pernah mundur).
 // Bila pesan masuk (!from_me) berstatus READ/PLAYED (>= 3), batas baca chat ikut dimajukan.
 func (s *Store) UpdateMessageStatus(ctx context.Context, chatJID, waMessageID string, status int) (chatID, messageID int64, changed bool, err error) {
+	chatJID = gateway.CleanJID(chatJID)
 	if status <= 0 || chatJID == "" || waMessageID == "" {
 		return 0, 0, false, nil
 	}
@@ -98,14 +100,16 @@ func (s *Store) UpdateMessageStatus(ctx context.Context, chatJID, waMessageID st
 		_, _ = s.Pool.Exec(ctx, `
 			UPDATE chats
 			SET wa_read_id = GREATEST(wa_read_id, $2),
-			    shared_read_id = GREATEST(shared_read_id, $2)
-			WHERE id = $1 AND (wa_read_id < $2 OR shared_read_id < $2)`, chatID, messageID)
+			    shared_read_id = GREATEST(shared_read_id, $2),
+			    marked_unread = false
+			WHERE id = $1 AND (wa_read_id < $2 OR shared_read_id < $2 OR marked_unread)`, chatID, messageID)
 	}
 	return chatID, messageID, true, nil
 }
 
 // MarkChatReadByJID memajukan batas pesan terbaca chat hingga pesan terakhir saat HP WA membuka chat.
 func (s *Store) MarkChatReadByJID(ctx context.Context, chatJID string) (chatID int64, changed bool, err error) {
+	chatJID = gateway.CleanJID(chatJID)
 	if chatJID == "" {
 		return 0, false, nil
 	}

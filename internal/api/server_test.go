@@ -517,6 +517,9 @@ func (g *fakeGateway) FetchContacts(context.Context) ([]gateway.Contact, error) 
 func (g *fakeGateway) FetchMessages(context.Context, time.Time, int) ([]gateway.Message, error) {
 	return nil, nil
 }
+func (g *fakeGateway) FetchChats(context.Context) ([]gateway.ChatSummaryInfo, error) {
+	return nil, nil
+}
 
 type env struct {
 	srv   http.Handler
