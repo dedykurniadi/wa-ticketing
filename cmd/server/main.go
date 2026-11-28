@@ -181,6 +181,9 @@ func run(log *slog.Logger) error {
 	(&api.Server{Store: st, Gateway: gw, Hub: hub, Syncer: syncer, Disk: disk, Loc: cfg.Location, Log: log, AI: aiClient, SendEnabled: cfg.SendEnabled}).Routes(mux)
 
 	static := http.FileServerFS(web.FS)
+	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/favicon.svg", http.StatusMovedPermanently)
+	})
 	mux.Handle("GET /", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
 		static.ServeHTTP(w, r)
