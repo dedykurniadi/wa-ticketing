@@ -210,6 +210,37 @@ func run(log *slog.Logger) error {
 		MaxHeaderBytes:    1 << 20,
 	}
 
+	// Konfigurasi webhook otomatis ke Evolution API di background saat startup
+	if cfg.WebhookURL != "" && cfg.WebhookSecret != "" && gw != nil {
+		go func() {
+			select {
+			case <-time.After(3 * time.Second):
+			case <-ctx.Done():
+				return
+			}
+			bgCtx, bgCancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer bgCancel()
+
+			active := gw.ActiveInstance()
+			if active != "" {
+				if err := gw.ConfigureWebhook(bgCtx, active, cfg.WebhookURL, cfg.WebhookSecret); err != nil {
+					log.Warn("startup: auto-configure webhook gagal", "instance", active, "err", err)
+				} else {
+					log.Info("startup: webhook berhasil dikonfigurasi ke Evolution", "instance", active, "url", cfg.WebhookURL)
+				}
+			} else {
+				instances, err := gw.FetchInstances(bgCtx)
+				if err == nil && len(instances) == 1 {
+					inst := instances[0].Name
+					gw.SetActiveInstance(inst)
+					if err := gw.ConfigureWebhook(bgCtx, inst, cfg.WebhookURL, cfg.WebhookSecret); err == nil {
+						log.Info("startup: 1 instance terdeteksi & webhook berhasil dikonfigurasi", "instance", inst)
+					}
+				}
+			}
+		}()
+	}
+
 	errCh := make(chan error, 1)
 	go func() {
 		log.Info("server berjalan", "port", cfg.Port, "env", cfg.Env, "tz", cfg.Location.String(), "send_enabled", cfg.SendEnabled)

@@ -144,8 +144,14 @@ func (s *Server) handleSetActiveWhatsAppInstance(w http.ResponseWriter, r *http.
 	s.Evolution.SetActiveInstance(name)
 
 	// Pastikan webhook terkonfigurasi untuk instance aktif ini
+	var webhookErr string
 	if s.WebhookURL != "" {
-		_ = s.Evolution.ConfigureWebhook(r.Context(), name, s.WebhookURL, s.WebhookSecret)
+		if err := s.Evolution.ConfigureWebhook(r.Context(), name, s.WebhookURL, s.WebhookSecret); err != nil {
+			s.log().Warn("gagal konfigurasi webhook", "name", name, "err", err)
+			webhookErr = err.Error()
+		} else {
+			s.log().Info("webhook berhasil dikonfigurasi untuk instance", "name", name, "url", s.WebhookURL)
+		}
 	}
 
 	// Trigger sinkronisasi jika syncer aktif
@@ -153,10 +159,14 @@ func (s *Server) handleSetActiveWhatsAppInstance(w http.ResponseWriter, r *http.
 		s.Syncer.Start()
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
+	res := map[string]any{
 		"active_instance": name,
 		"status":          "ok",
-	})
+	}
+	if webhookErr != "" {
+		res["webhook_warning"] = webhookErr
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 func (s *Server) handleLogoutWhatsAppInstance(w http.ResponseWriter, r *http.Request, _ *model.Agent) {

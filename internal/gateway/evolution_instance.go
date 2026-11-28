@@ -214,10 +214,21 @@ func (e *Evolution) ConfigureWebhook(ctx context.Context, name, webhookURL, webh
 	if name == "" {
 		return errors.New("nama instance belum ditentukan")
 	}
+
+	targetURL := strings.TrimSpace(webhookURL)
+	if webhookSecret != "" && !strings.Contains(targetURL, "token=") {
+		delim := "?"
+		if strings.Contains(targetURL, "?") {
+			delim = "&"
+		}
+		targetURL = fmt.Sprintf("%s%stoken=%s", targetURL, delim, url.QueryEscape(webhookSecret))
+	}
+
 	payload := map[string]any{
 		"webhook": map[string]any{
 			"enabled":         true,
-			"url":             webhookURL,
+			"url":             targetURL,
+			"byEvents":        false,
 			"webhookByEvents": false,
 			"headers": map[string]string{
 				"X-Webhook-Secret": webhookSecret,

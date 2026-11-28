@@ -94,7 +94,39 @@ services:
     ports:
       - "8090:8080"   # Diarahkan Cloudflare tunnel wa.domain.com (localhost:8090)
 
+  # ─── wa-ticketing 2 (Opsional: Service Kedua / Nomor WA Lain) ─────────────
+  # Untuk mengaktifkan instance kedua: uncomment blok service ini & volume media2.
+  # wati2:
+  #   image: ghcr.io/dedykurniadi/wa-ticketing:latest
+  #   restart: unless-stopped
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+  #     evolution:
+  #       condition: service_started
+  #   environment:
+  #     APP_PORT: "8080"
+  #     APP_ENV: prod
+  #     APP_TIMEZONE: Asia/Jakarta
+  #     MEDIA_DIR: /data/media2
+  #     # Gunakan database terpisah di postgres yang sama (cth: wa_ticketing2)
+  #     DATABASE_URL: postgres://wa:${POSTGRES_PASSWORD}@postgres:5432/wa_ticketing2?sslmode=disable
+  #     EVOLUTION_BASE_URL: http://evolution:8080
+  #     EVOLUTION_API_KEY: ${EVOLUTION_API_KEY}
+  #     EVOLUTION_INSTANCE: ${EVOLUTION_INSTANCE2:-}
+  #     WEBHOOK_SECRET: ${WEBHOOK_SECRET2}
+  #     WEBHOOK_URL: http://wati2:8080/webhook/evolution
+  #     SEND_ENABLED: ${SEND_ENABLED2:-false}
+  #     AI_BASE_URL: ${AI_BASE_URL2:-}
+  #     AI_API_KEY: ${AI_API_KEY2:-}
+  #     AI_MODEL: ${AI_MODEL2:-}
+  #   volumes:
+  #     - media2:/data/media2
+  #   ports:
+  #     - "8092:8080"   # Diarahkan Cloudflare tunnel wa2.domain.com (localhost:8092)
+
 volumes:
   pgdata:
   evolution_instances:
   media:
+  # media2:

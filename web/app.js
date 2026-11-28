@@ -5030,6 +5030,20 @@ async function loadWhatsAppInstances() {
           } catch (err) { toast(err.message); }
         });
         actionsEl.append(useBtn);
+      } else if (it.is_active && it.connection_status === 'open') {
+        const syncWebhookBtn = el('button', { class: 'sec-btn', type: 'button', title: 'Perbarui konfigurasi webhook di Evolution API', style: 'padding: 5px 10px; font-size: 12px;' }, '🔄 Sinkron Webhook');
+        syncWebhookBtn.addEventListener('click', async () => {
+          try {
+            const res = await api(`/api/admin/whatsapp/instances/${encodeURIComponent(it.name)}/set-active`, { method: 'POST' });
+            if (res && res.webhook_warning) {
+              toast(`Peringatan: ${res.webhook_warning}`);
+            } else {
+              toast(`Webhook untuk "${it.name}" berhasil diperbarui & disinkronkan`);
+            }
+            loadWhatsAppInstances();
+          } catch (err) { toast(err.message); }
+        });
+        actionsEl.append(syncWebhookBtn);
       }
 
       const delBtn = el('button', { class: 'icon-btn', type: 'button', title: 'Hapus Sesi', style: 'color: var(--err); font-size: 14px;' }, '🗑');
