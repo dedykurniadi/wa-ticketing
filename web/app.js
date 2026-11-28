@@ -290,6 +290,9 @@ function clearWSTimers() {
 function showLogin() {
   clearWSTimers();
   hideWSStatus();
+  document.querySelectorAll('dialog[open]').forEach((d) => {
+    try { d.close(); } catch {}
+  });
   if (state.ws) { const ws = state.ws; state.ws = null; try { ws.close(); } catch {} }
   state.me = null;
   state.roTicket = null;
@@ -315,6 +318,9 @@ $('#login-form').addEventListener('submit', async (e) => {
 });
 
 $('#logout').addEventListener('click', async () => {
+  document.querySelectorAll('dialog[open]').forEach((d) => {
+    try { d.close(); } catch {}
+  });
   try { await api('/api/logout', { method: 'POST', body: {} }); } catch { /* abaikan */ }
   state.cur = null;
   showLogin();
