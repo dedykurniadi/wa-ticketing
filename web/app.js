@@ -4363,6 +4363,13 @@ $('#settings-profile-card').addEventListener('click', () => {
   openSettingsSubStage('profile');
 });
 
+const sideHeadEl = $('.side-head');
+if (sideHeadEl) {
+  sideHeadEl.addEventListener('click', () => {
+    setTab('settings', { settingsStage: 'profile' });
+  });
+}
+
 document.querySelectorAll('.settings-menu-nav [data-set-view]').forEach((btn) => {
   btn.addEventListener('click', () => {
     openSettingsSubStage(btn.dataset.setView);
@@ -4536,15 +4543,18 @@ function updateAllMyAvatars() {
   const setDivAvatar = (el) => {
     if (!el) return;
     el.innerHTML = '';
+    el.style.borderRadius = '50%';
     if (avUrl) {
       const img = document.createElement('img');
       img.src = avUrl;
       img.alt = state.me.name || 'Avatar';
+      img.className = 'loaded';
       img.style.width = '100%';
       img.style.height = '100%';
       img.style.borderRadius = '50%';
       img.style.objectFit = 'cover';
       img.style.display = 'block';
+      img.style.opacity = '1';
       img.onerror = () => {
         el.replaceChildren(document.createTextNode(initial));
         el.style.background = color;
