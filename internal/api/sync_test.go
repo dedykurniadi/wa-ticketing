@@ -103,6 +103,14 @@ func (s *syncStoreFake) MarkChatReadByJID(_ context.Context, jid string) (int64,
 	return 42, true, nil
 }
 
+func (s *syncStoreFake) SyncChatUnreadFromWA(_ context.Context, jid string, unreadCount int) (int64, bool, error) {
+	if unreadCount == 0 {
+		s.readJIDs = append(s.readJIDs, jid)
+		return 42, true, nil
+	}
+	return 42, false, nil
+}
+
 func waitIdle(t *testing.T, s *Syncer) SyncStatus {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)

@@ -1229,7 +1229,10 @@ function openChatContextMenu(x, y, c) {
     if (span) span.textContent = txt;
   };
   const unreadBtn = menu.querySelector('button[data-act="unread"]');
-  if (unreadBtn) unreadBtn.hidden = !!c.marked_unread || (c.wa_unread || 0) > 0;
+  const readBtn = menu.querySelector('button[data-act="read"]');
+  const isUnread = (c.wa_unread || 0) > 0 || !!c.marked_unread;
+  if (unreadBtn) unreadBtn.hidden = isUnread;
+  if (readBtn) readBtn.hidden = !isUnread;
   setLbl('pin', c.pinned_at ? 'Lepas sematan' : 'Sematkan chat');
   setLbl('mute', c.is_muted ? 'Bunyikan notifikasi' : 'Bisukan notifikasi');
   setLbl('archive', c.is_archived ? 'Keluarkan dari arsip' : 'Arsipkan chat');
@@ -1405,7 +1408,6 @@ function advanceWAReadID(candidate) {
 
 function syncUnreadBubbles() {
   const byId = new Map(state.msgs.map((m) => [m.id, m]));
-  let remaining = 0;
   document.querySelectorAll('#messages .row-msg').forEach((row) => {
     const bubble = row.querySelector('.msg');
     if (!bubble) return;
@@ -1413,16 +1415,8 @@ function syncUnreadBubbles() {
       const m = byId.get(id);
       return m && isUnreadMsg(m);
     });
-    if (unread) remaining++;
     bubble.classList.toggle('unread', unread);
   });
-  if (state.cur && remaining === 0) {
-    const chatId = state.cur.id;
-    const c = state.chats.find((x) => x.id === chatId);
-    if (c) c.wa_unread = 0;
-    const dot = $(`#chat-list li[data-id="${chatId}"] .ci-unread`);
-    if (dot) dot.remove();
-  }
 }
 
 async function syncWAReadState() {
@@ -1451,10 +1445,6 @@ async function loadMessages() {
     state.ctxMore = !state.roTicket;
     state.newMsgs = 0;
     renderMessages({ stick: true });
-    if (!state.roTicket && !isNOC()) {
-      const last = state.msgs[state.msgs.length - 1];
-      markChatRead(chat.id, last ? last.id : 0);
-    }
   } catch (err) { toast(err.message); }
 }
 
@@ -1632,10 +1622,6 @@ async function appendNew() {
         state.newMsgs += fresh.filter((m) => !m.from_me).length;
         updateScrollBtn();
       }
-    }
-    if (!state.roTicket && !isNOC() && !document.hidden) {
-      const newest = fresh[fresh.length - 1];
-      if (newest) markChatRead(chat.id, newest.id);
     }
     if (!$('#cal-panel').hidden && !state.roTicket && !isNOC()) loadChatCalendar(chat.id);
   } catch { /* abaikan; event berikutnya akan mencoba lagi */ }
@@ -3461,6 +3447,13 @@ $('#composer').addEventListener('submit', async (e) => {
     closeMentionPop();
     textarea.value = '';
     textarea.style.height = 'auto';
+    const curChat = state.chats.find((x) => x.id === chatId);
+    if (curChat) {
+      curChat.wa_unread = 0;
+      curChat.unread = 0;
+      curChat.marked_unread = false;
+      renderChats();
+    }
     if (state.cur && state.cur.id === chatId) {
       await appendNew();
       scrollToBottom();
@@ -4178,10 +4171,6 @@ document.addEventListener('visibilitychange', () => {
   if (state.me && (!state.ws || state.ws.readyState !== WebSocket.OPEN)) {
     state.wsDelay = 1000;
     connectEvents();
-  }
-  if (state.cur && !state.roTicket && !isNOC() && state.msgs.length) {
-    const last = state.msgs[state.msgs.length - 1];
-    if (last) markChatRead(state.cur.id, last.id);
   }
 });
 

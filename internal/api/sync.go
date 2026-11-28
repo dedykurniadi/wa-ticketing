@@ -30,6 +30,7 @@ type SyncStore interface {
 	SavePicture(ctx context.Context, jid, mime string, data []byte, sha, sourceURL string) error
 	SaveMessage(ctx context.Context, m gateway.Message) (model.SavedMessage, error)
 	MarkChatReadByJID(ctx context.Context, chatJID string) (chatID int64, changed bool, err error)
+	SyncChatUnreadFromWA(ctx context.Context, chatJID string, unreadCount int) (chatID int64, changed bool, err error)
 }
 
 type SyncStatus struct {
@@ -154,6 +155,47 @@ func (s *Syncer) Loop(ctx context.Context, every time.Duration) {
 			return
 		case <-t.C:
 			s.Start()
+		}
+	}
+}
+
+// SyncUnread mengambil status unread terbaru dari Evolution API dan menyelaraskannya ke store WATI.
+func (s *Syncer) SyncUnread(ctx context.Context) {
+	if s.Gateway == nil || s.Store == nil {
+		return
+	}
+	chctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	chatSummaries, err := s.Gateway.FetchChats(chctx)
+	if err != nil {
+		return
+	}
+	for _, ch := range chatSummaries {
+		if ctx.Err() != nil {
+			return
+		}
+		if ch.JID != "" {
+			cid, changed, rerr := s.Store.SyncChatUnreadFromWA(ctx, ch.JID, ch.UnreadCount)
+			if rerr == nil && changed && s.OnChatRead != nil {
+				s.OnChatRead(cid)
+			}
+		}
+	}
+}
+
+// UnreadLoop menjalankan sinkronisasi ringan status unread chat setiap interval tertentu (default 15 detik).
+func (s *Syncer) UnreadLoop(ctx context.Context, every time.Duration) {
+	if every <= 0 {
+		every = 15 * time.Second
+	}
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			s.SyncUnread(ctx)
 		}
 	}
 }
@@ -287,8 +329,8 @@ func (s *Syncer) runOnce() {
 			if ctx.Err() != nil {
 				return
 			}
-			if ch.UnreadCount == 0 && ch.JID != "" {
-				cid, changed, rerr := s.Store.MarkChatReadByJID(ctx, ch.JID)
+			if ch.JID != "" {
+				cid, changed, rerr := s.Store.SyncChatUnreadFromWA(ctx, ch.JID, ch.UnreadCount)
 				if rerr == nil && changed && s.OnChatRead != nil {
 					s.OnChatRead(cid)
 				}

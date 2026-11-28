@@ -140,6 +140,68 @@ func (s *Store) MarkChatReadByJID(ctx context.Context, chatJID string) (chatID i
 	return chatID, tag.RowsAffected() > 0, nil
 }
 
+// SyncChatUnreadFromWA menyelaraskan batas baca chat di WATI dengan unreadMessages dari Evolution API.
+func (s *Store) SyncChatUnreadFromWA(ctx context.Context, chatJID string, unreadCount int) (chatID int64, changed bool, err error) {
+	chatJID = gateway.CleanJID(chatJID)
+	if chatJID == "" {
+		return 0, false, nil
+	}
+	err = s.Pool.QueryRow(ctx, `
+		SELECT id FROM chats WHERE jid = $1
+		UNION ALL
+		SELECT c.id FROM jid_aliases ja JOIN chats c ON c.jid = ja.phone_jid WHERE ja.lid_jid = $1
+		LIMIT 1`, chatJID).Scan(&chatID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, fmt.Errorf("cari chat dari jid: %w", err)
+	}
+
+	if unreadCount <= 0 {
+		var maxID int64
+		if err := s.Pool.QueryRow(ctx, `SELECT COALESCE(max(id), 0) FROM messages WHERE chat_id = $1`, chatID).Scan(&maxID); err != nil {
+			return 0, false, err
+		}
+		tag, err := s.Pool.Exec(ctx, `
+			UPDATE chats
+			SET wa_read_id = GREATEST(wa_read_id, $2),
+			    shared_read_id = GREATEST(shared_read_id, $2),
+			    marked_unread = false
+			WHERE id = $1 AND (wa_read_id < $2 OR shared_read_id < $2 OR marked_unread)`, chatID, maxID)
+		if err != nil {
+			return 0, false, fmt.Errorf("tandai baca dari perangkat: %w", err)
+		}
+		return chatID, tag.RowsAffected() > 0, nil
+	}
+
+	var targetReadID int64
+	err = s.Pool.QueryRow(ctx, `
+		WITH unread_rows AS (
+			SELECT id FROM messages
+			WHERE chat_id = $1 AND NOT from_me
+			ORDER BY id DESC
+			LIMIT $2
+		)
+		SELECT COALESCE((
+			SELECT max(id) FROM messages
+			WHERE chat_id = $1 AND id < COALESCE((SELECT min(id) FROM unread_rows), 0)
+		), 0)`, chatID, unreadCount).Scan(&targetReadID)
+	if err != nil {
+		return 0, false, fmt.Errorf("hitung target read id: %w", err)
+	}
+
+	tag, err := s.Pool.Exec(ctx, `
+		UPDATE chats
+		SET wa_read_id = $2,
+		    shared_read_id = $2
+		WHERE id = $1 AND (wa_read_id != $2 OR shared_read_id != $2)`, chatID, targetReadID)
+	if err != nil {
+		return 0, false, fmt.Errorf("update batas unread: %w", err)
+	}
+	return chatID, tag.RowsAffected() > 0, nil
+}
+
 // MarkChatRead menandai pesan di chat sudah dibaca oleh agen (shared dan/atau per agen).
 func (s *Store) MarkChatRead(ctx context.Context, chatID, agentID, upToID int64) (sharedChanged bool, err error) {
 	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{})
