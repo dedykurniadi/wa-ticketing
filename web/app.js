@@ -3615,117 +3615,203 @@ let infoSeq = 0;
 async function openInfo(sync = false, targetChat = null) {
   state.tk = null;
   state.ct = null;
-  $('#info').classList.remove('full');
   const chat = targetChat || state.cur;
   if (!chat) return;
   const seq = ++infoSeq;
   const panel = $('#info'), body = $('#info-body');
+  panel.classList.add('full');
   panel.hidden = false;
   $('#app').classList.add('show-chat');
+  $('#info-title').textContent = 'Detail grup';
   body.replaceChildren(el('p', { class: 'hint', style: 'padding:16px' }, sync ? 'Menyinkronkan info grup…' : 'Memuat…'));
   try {
     const d = await api('/api/chats/' + chat.id + (sync ? '?sync=1' : ''));
     if (seq !== infoSeq) return;
-    const isGroup = d.type === 'group';
-    $('#info-title').textContent = isGroup ? 'Info grup' : 'Info kontak';
-    const nodes = [el('div', { class: 'info-hero' },
-      avatar(d.jid, d.name, d.type, 'xl'),
-      el('h3', {}, chatTitle(d)),
-      el('div', { class: 'sub' }, isGroup ? 'Grup' + (d.member_count ? ' · ' + d.member_count + ' anggota' : '') : '+' + jidNumber(d.jid)),
-      !isGroup ? el('button', { class: 'link', type: 'button', style: 'margin-top:6px;font-size:13px', onclick: () => openContactDetail(d.jid) }, 'Buka detail lengkap ›') : null)];
-
-    const facts = el('dl', { class: 'facts' },
-      isGroup ? [] : fact('Nama kontak', d.contact_name || '–'),
-      isGroup ? [] : fact('Push name', d.push_name || '–'),
-      fact(isGroup ? 'ID grup' : 'Nomor', isGroup ? jidNumber(d.jid) : '+' + jidNumber(d.jid)),
-      isGroup ? fact('Dibuat', d.created_at ? state.fmt.long.format(new Date(d.created_at)) : '') : [],
-      isGroup ? fact('Pemilik', d.owner_name || (d.owner_jid ? '+' + jidNumber(d.owner_jid) : '')) : [],
-      isGroup && d.announce ? fact('Kirim pesan', 'hanya admin') : [],
-      isGroup ? fact('Disinkron', d.synced_at ? state.fmt.short.format(new Date(d.synced_at)) + ' ' + clock(d.synced_at) : 'belum') : [],
-    );
-    nodes.push(el('div', { class: 'info-sec' }, facts));
-    if (d.description) nodes.push(el('div', { class: 'info-sec' }, el('div', { class: 'sec-title' }, 'Deskripsi'), el('div', { class: 'desc' }, d.description)));
-
-    if (!isGroup) {
-      const cg = d.common_groups || [];
-      const sec = el('div', { class: 'info-sec flat' },
-        el('div', { class: 'sec-title' }, cg.length ? `${cg.length} grup yang sama` : 'Grup yang sama'));
-      if (!cg.length) {
-        sec.append(el('p', { class: 'hint' }, 'Tidak terhubung di grup yang sama dengan akun ini (atau belum disinkron).'));
-      } else {
-        sec.append(el('ul', { class: 'members clickable' }, ...cg.map((g) => el('li', {
-          onclick: () => openChat({ id: g.id, jid: g.jid, type: 'group', name: g.name }),
-        },
-          avatar(g.jid, g.name, 'group', 'sm'),
-          el('div', { class: 'm-main' },
-            el('div', { class: 'm-name' }, g.name || jidNumber(g.jid)),
-            el('div', { class: 'm-sub' }, g.member_count ? `${g.member_count} anggota` : 'Grup')),
-          g.role && g.role !== 'member' ? el('span', { class: 'role' }, g.role === 'superadmin' ? 'pemilik' : 'admin') : null))));
-      }
-      nodes.push(sec);
-    } else {
-      const sec = el('div', { class: 'info-sec flat' });
-      const totalMembers = d.member_count || d.members.length;
-      const head = el('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px' },
-        el('div', { class: 'sec-title', style: 'margin:0' }, totalMembers ? totalMembers + ' anggota' : 'Anggota grup'),
-        el('button', { class: 'link', type: 'button', style: 'padding:2px 6px;font-size:12.5px', onclick: () => openInfo(true, chat) }, 'Sinkron anggota'));
-      sec.append(head);
-      if (!d.members.length) {
-        sec.append(el('p', { class: 'hint' }, 'Daftar anggota belum ada. Tekan "Sinkron anggota" atau tombol sinkron di daftar chat.'));
-      } else {
-        let loaded = d.members.slice();
-        const serverSearch = totalMembers > loaded.length || totalMembers > 50;
-        const ul = el('ul', { class: 'members' }, renderMembers(loaded, ''));
-        const moreBtn = el('button', {
-          class: 'link', type: 'button', hidden: loaded.length >= totalMembers,
-          style: 'margin-top:6px;padding:4px 0;font-size:12.5px',
-          onclick: async () => {
-            try {
-              const res = await api(`/api/chats/${d.id}/members?limit=200&offset=${loaded.length}`);
-              if (seq !== infoSeq) return;
-              const next = res.members || [];
-              loaded = loaded.concat(next);
-              ul.replaceChildren(...renderMembers(loaded, search.value));
-              moreBtn.hidden = !next.length || loaded.length >= totalMembers;
-            } catch (err) { toast(err.message); }
-          },
-        }, 'Muat anggota berikutnya…');
-        let memTimer = null;
-        const search = el('input', {
-          type: 'search', placeholder: 'Cari anggota…', 'aria-label': 'Cari anggota',
-          oninput: (e) => {
-            const qv = e.target.value;
-            if (!serverSearch) {
-              ul.replaceChildren(...renderMembers(loaded, qv));
-              return;
-            }
-            clearTimeout(memTimer);
-            const trimmed = qv.trim();
-            if (!trimmed) {
-              ul.replaceChildren(...renderMembers(loaded, ''));
-              moreBtn.hidden = loaded.length >= totalMembers;
-              return;
-            }
-            memTimer = setTimeout(async () => {
-              try {
-                const res = await api(`/api/chats/${d.id}/members?limit=200&q=${encodeURIComponent(trimmed)}`);
-                if (seq !== infoSeq || search.value.trim() !== trimmed) return;
-                ul.replaceChildren(...renderMembers(res.members || [], ''));
-                moreBtn.hidden = true;
-              } catch (err) { toast(err.message); }
-            }, 200);
-          },
-        });
-        sec.append(search, ul, moreBtn);
-        const hidden = d.members.filter((m) => !m.phone).length;
-        if (hidden) sec.append(el('p', { class: 'hint' }, hidden + ' anggota tidak menampilkan nomor telepon (ID tersembunyi oleh WhatsApp).'));
-      }
-      nodes.push(sec);
-    }
-    body.replaceChildren(...nodes);
+    renderGroupDetailPanel(d, seq);
   } catch (err) {
     body.replaceChildren(el('p', { class: 'error', style: 'padding:16px' }, err.message));
   }
+}
+
+function renderGroupDetailPanel(d, seq) {
+  const body = $('#info-body');
+  $('#info-title').textContent = 'Grup · ' + (d.name || jidNumber(d.jid));
+
+  // ---- topbar breadcrumb ----
+  const topbar = el('div', { class: 'ct-topbar' },
+    el('div', { class: 'ct-crumb' },
+      el('span', { class: 'muted' }, 'Grup'),
+      el('span', { class: 'muted' }, '›'),
+      el('strong', {}, d.name || jidNumber(d.jid))),
+    el('div', { class: 'ct-top-act' },
+      el('button', { class: 'primary', type: 'button', onclick: () => { openChat({ id: d.id, jid: d.jid, type: 'group', name: d.name }); } }, 'Buka chat')));
+
+  // ---- hero ----
+  const hero = el('div', { class: 'ct-hero' },
+    avatar(d.jid, d.name, 'group', 'xl'),
+    el('div', { class: 'ct-hero-main' },
+      el('h3', {}, d.name || jidNumber(d.jid)),
+      el('div', { class: 'ct-jid' }, jidNumber(d.jid)),
+      el('div', { class: 'ct-act' },
+        'Dibuat ' + (d.created_at ? fmtRelTime(d.created_at) : '–') +
+        (d.owner_name || d.owner_jid ? ' oleh ' + (d.owner_name || '+' + jidNumber(d.owner_jid)) : ''))));
+
+  // ---- info facts ----
+  const facts = el('dl', { class: 'facts' },
+    ...fact('ID grup', jidNumber(d.jid)),
+    ...(d.owner_name || d.owner_jid ? fact('Pemilik', d.owner_name || '+' + jidNumber(d.owner_jid)) : []),
+    ...(d.announce ? fact('Kirim pesan', 'hanya admin') : []),
+    ...(d.restrict_edit ? fact('Edit info', 'hanya admin') : []),
+    ...fact('Disinkron', d.synced_at ? fmtRelTime(d.synced_at) : 'belum'),
+    ...(d.wa_created_at ? fact('Dibuat di WA', fmtRelTime(d.wa_created_at)) : []));
+  const infoSec = el('div', { class: 'info-sec' }, facts);
+
+  // ---- deskripsi ----
+  const leftChildren = [topbar, hero, infoSec];
+  if (d.description) {
+    leftChildren.push(el('div', { class: 'info-sec' },
+      el('div', { class: 'sec-title' }, 'Deskripsi'),
+      el('div', { class: 'desc' }, d.description)));
+  }
+
+  // ---- panel kanan: tab Anggota / Media ----
+  if (!state.grpTab) state.grpTab = 'members';
+  const rightBody = el('div', { class: 'ct-tab-body' });
+
+  const totalMembers = d.member_count || (d.members || []).length;
+  const mediaCount = (d.media || []).length;
+
+  const tabBtn = (key, label, count = 0) => el('button', {
+    type: 'button',
+    class: state.grpTab === key ? 'on' : '',
+    onclick: () => { state.grpTab = key; renderGroupRight(); },
+  }, label, count > 0 ? el('span', { class: 'dot' }, count) : null);
+
+  const tabsBar = el('div', { class: 'tabs' });
+
+  const renderGroupRight = () => {
+    tabsBar.replaceChildren(
+      tabBtn('members', 'Anggota', totalMembers),
+      tabBtn('media', 'Media', mediaCount));
+
+    // ---------- tab Anggota ----------
+    if (state.grpTab === 'members') {
+      const sec = el('div', { style: 'padding:12px 16px 0' });
+      const head = el('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px' },
+        el('div', { class: 'sec-title', style: 'margin:0' }, totalMembers ? totalMembers + ' anggota' : 'Anggota grup'),
+        el('button', { class: 'link', type: 'button', style: 'padding:2px 6px;font-size:12.5px', onclick: () => openInfo(true, { id: d.id, jid: d.jid, type: 'group', name: d.name }) }, 'Sinkron'));
+      sec.append(head);
+
+      let loaded = (d.members || []).slice();
+      if (!loaded.length) {
+        sec.append(el('p', { class: 'hint' }, 'Daftar anggota belum ada. Tekan "Sinkron".'));
+        rightBody.replaceChildren(sec);
+        return;
+      }
+
+      const serverSearch = totalMembers > loaded.length || totalMembers > 50;
+      const ul = el('ul', { class: 'members' }, ...renderMembers(loaded, ''));
+      const moreBtn = el('button', {
+        class: 'link', type: 'button', hidden: loaded.length >= totalMembers,
+        style: 'margin:6px 0;padding:4px 0;font-size:12.5px',
+        onclick: async () => {
+          try {
+            const res = await api(`/api/chats/${d.id}/members?limit=200&offset=${loaded.length}`);
+            if (seq !== undefined && seq !== infoSeq) return;
+            const next = res.members || [];
+            loaded = loaded.concat(next);
+            ul.replaceChildren(...renderMembers(loaded, memSearch.value));
+            moreBtn.hidden = !next.length || loaded.length >= totalMembers;
+          } catch (err) { toast(err.message); }
+        },
+      }, 'Muat anggota berikutnya…');
+
+      let memTimer = null;
+      const memSearch = el('input', {
+        type: 'search', placeholder: 'Cari anggota…', 'aria-label': 'Cari anggota',
+        style: 'width:100%;background:var(--panel-head);border:0;border-radius:8px;padding:7px 12px;outline:none;font-size:13px;margin-bottom:4px',
+        oninput: (e) => {
+          const qv = e.target.value;
+          if (!serverSearch) { ul.replaceChildren(...renderMembers(loaded, qv)); return; }
+          clearTimeout(memTimer);
+          const trimmed = qv.trim();
+          if (!trimmed) { ul.replaceChildren(...renderMembers(loaded, '')); moreBtn.hidden = loaded.length >= totalMembers; return; }
+          memTimer = setTimeout(async () => {
+            try {
+              const res = await api(`/api/chats/${d.id}/members?limit=200&q=${encodeURIComponent(trimmed)}`);
+              if (seq !== undefined && seq !== infoSeq) return;
+              ul.replaceChildren(...renderMembers(res.members || [], ''));
+              moreBtn.hidden = true;
+            } catch (err) { toast(err.message); }
+          }, 200);
+        },
+      });
+
+      sec.append(memSearch, ul, moreBtn);
+      const hidden = loaded.filter((m) => !m.phone).length;
+      if (hidden) sec.append(el('p', { class: 'hint', style: 'font-size:12px;padding:4px 0' }, hidden + ' anggota tidak menampilkan nomor telepon (ID tersembunyi oleh WhatsApp).'));
+      rightBody.replaceChildren(sec);
+      return;
+    }
+
+    // ---------- tab Media ----------
+    if (state.grpTab === 'media') {
+      const items = d.media || [];
+      if (!items.length) {
+        rightBody.replaceChildren(el('p', { class: 'hint ct-empty' }, 'Belum ada media di grup ini.'));
+        return;
+      }
+      if (!state.mediaSubTab) state.mediaSubTab = 'all';
+      const mediaSubTabs = ['all', 'image', 'video', 'doc'];
+      const mediaSubLabels = { all: 'Semua', image: 'Gambar', video: 'Video', doc: 'Dokumen' };
+      const subTabBar = el('div', { class: 'ct-media-subtabs' });
+      const timelineEl = el('div', { class: 'ct-media-timeline' });
+
+      const renderGrpMedia = () => {
+        subTabBar.replaceChildren(...mediaSubTabs.map((k) => el('button', {
+          type: 'button', class: 'ct-media-stab' + (state.mediaSubTab === k ? ' on' : ''),
+          onclick: () => { state.mediaSubTab = k; renderGrpMedia(); },
+        }, mediaSubLabels[k])));
+
+        const filter = state.mediaSubTab;
+        let filtered = items;
+        if (filter === 'image') filtered = items.filter((m) => m.kind === 'image' || m.kind === 'sticker');
+        else if (filter === 'video') filtered = items.filter((m) => m.kind === 'video');
+        else if (filter === 'doc') filtered = items.filter((m) => m.kind !== 'image' && m.kind !== 'sticker' && m.kind !== 'video');
+
+        if (!filtered.length) {
+          timelineEl.replaceChildren(el('p', { class: 'hint ct-empty' }, 'Tidak ada item di kategori ini.'));
+          return;
+        }
+        const fmtGroup = (iso) => {
+          if (!iso) return 'Tanggal tidak diketahui';
+          const dt = new Date(iso); const now = new Date();
+          return dt.getFullYear() === now.getFullYear()
+            ? dt.toLocaleDateString('id-ID', { month: 'long', day: 'numeric' })
+            : dt.toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' });
+        };
+        const groups = new Map();
+        for (const m of filtered) { const k = fmtGroup(m.sent_at); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(m); }
+        timelineEl.replaceChildren(...[...groups.entries()].map(([dateLabel, gItems]) => {
+          const isGrid = gItems.some((m) => m.kind === 'image' || m.kind === 'sticker' || m.kind === 'video');
+          const grid = el('div', { class: isGrid ? 'ct-media-grid' : 'ct-media-docs' }, ...gItems.map((m) => {
+            const src = `/api/media/${m.id}`;
+            if (m.kind === 'image' || m.kind === 'sticker') return el('button', { type: 'button', class: 'ct-media-tile', title: m.file_name || fmtRelTime(m.sent_at), onclick: () => openLightbox(src, m.file_name || '') }, el('img', { src: `/api/media/${m.id}?thumb=1`, loading: 'lazy', alt: m.file_name || 'gambar' }));
+            if (m.kind === 'video') return el('button', { type: 'button', class: 'ct-media-tile ct-media-doc', title: m.file_name || 'Video', onclick: () => window.open(src, '_blank', 'noopener') }, el('span', { class: 'ct-m-kind' }, 'VIDEO'), el('span', { class: 'ct-m-name' }, m.file_name || fmtRelTime(m.sent_at)));
+            return el('a', { class: 'ct-media-tile ct-media-doc', href: src + (m.mime === 'application/pdf' ? '' : '?download=1'), onclick: m.mime === 'application/pdf' ? (e) => { e.preventDefault(); openPDF(src, m.file_name || 'dokumen.pdf'); } : undefined }, el('span', { class: 'ct-m-kind' }, (m.kind || 'DOC').toUpperCase()), el('span', { class: 'ct-m-name' }, m.file_name || fmtRelTime(m.sent_at)));
+          }));
+          return el('div', { class: 'ct-media-group' }, el('div', { class: 'ct-media-date' }, dateLabel), grid);
+        }));
+      };
+      renderGrpMedia();
+      rightBody.replaceChildren(subTabBar, timelineEl);
+    }
+  };
+
+  renderGroupRight();
+  body.replaceChildren(el('div', { class: 'ct-layout' },
+    el('div', { class: 'ct-left' }, ...leftChildren),
+    el('div', { class: 'ct-right' }, tabsBar, rightBody)));
 }
 $('#info-close').addEventListener('click', () => {
   $('#info').hidden = true;
