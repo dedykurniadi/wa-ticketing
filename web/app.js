@@ -4524,6 +4524,8 @@ function openSettingsSubStage(stageName) {
       $('#profile-name-input').value = state.me.name || '';
       $('#profile-username-val').textContent = state.me.username || '';
       $('#profile-role-val').textContent = (state.me.role || '').toUpperCase();
+    } else if (stageName === 'whatsapp') {
+      loadWhatsAppInstances();
     }
   }
 }
@@ -4955,6 +4957,201 @@ $('#chpass-form').addEventListener('submit', async (e) => {
     errEl.style.display = 'block';
   } finally {
     $('#chpass-submit').disabled = false;
+  }
+});
+
+// ---------- manajemen akun & koneksi whatsapp (evolution) ----------
+let waPollTimer = null;
+let waActiveQRInstance = '';
+
+async function loadWhatsAppInstances() {
+  const container = $('#wa-instances-list');
+  if (!container) return;
+  container.innerHTML = '<div class="settings-hint">Memuat status akun WhatsApp…</div>';
+  try {
+    const res = await api('/api/admin/whatsapp/instances');
+    const list = res.instances || [];
+
+    if (!list.length) {
+      container.innerHTML = `
+        <div class="settings-hint" style="padding: 12px; background: var(--panel-head); border-radius: 8px;">
+          Belum ada nomor WhatsApp yang terdaftar. Masukkan nama sesi di bawah untuk menghubungkan nomor baru via scan QR.
+        </div>`;
+      return;
+    }
+
+    container.innerHTML = '';
+    list.forEach((it) => {
+      const card = el('div', { class: 'wa-instance-card' + (it.is_active ? ' active-instance' : '') });
+      
+      const avatarSrc = it.profile_pic_url || '/avatars/lion.svg';
+      const phone = it.owner_jid ? ('+' + jidNumber(it.owner_jid)) : 'Nomor belum tertaut';
+      const statusText = it.connection_status === 'open' ? '● Terhubung'
+        : (it.connection_status === 'connecting' ? '● Menghubungkan…' : '○ Terputus');
+      const statusClass = it.connection_status === 'open' ? 'open'
+        : (it.connection_status === 'connecting' ? 'connecting' : 'close');
+
+      const infoEl = el('div', { class: 'wa-inst-info' },
+        el('div', { class: 'wa-inst-avatar' },
+          el('img', { src: avatarSrc, alt: it.name, onerror: (e) => { e.target.src = '/avatars/lion.svg'; } })),
+        el('div', { class: 'wa-inst-text' },
+          el('div', { class: 'wa-inst-title' }, it.profile_name || it.name),
+          el('div', { class: 'wa-inst-sub' }, `${phone} (sesi: ${it.name})`),
+          el('div', { class: 'wa-inst-meta' },
+            el('span', { class: `status-pill ${statusClass}` }, statusText),
+            it.is_active ? el('span', { class: 'active-tag' }, 'Aktif di WATI') : null)));
+
+      const actionsEl = el('div', { class: 'wa-inst-actions' });
+      
+      if (it.connection_status !== 'open') {
+        const scanBtn = el('button', { class: 'primary', type: 'button', style: 'padding: 5px 12px; font-size: 12.5px;' }, 'Scan QR');
+        scanBtn.addEventListener('click', () => openWhatsAppQRModal(it.name));
+        actionsEl.append(scanBtn);
+      } else {
+        const logoutBtn = el('button', { class: 'sec-btn', type: 'button', style: 'padding: 5px 10px; font-size: 12px;' }, 'Logout');
+        logoutBtn.addEventListener('click', async () => {
+          if (!confirm(`Putuskan koneksi nomor WhatsApp pada sesi "${it.name}"?`)) return;
+          try {
+            await api(`/api/admin/whatsapp/instances/${encodeURIComponent(it.name)}/logout`, { method: 'POST' });
+            toast('Sesi WhatsApp berhasil diputuskan');
+            loadWhatsAppInstances();
+          } catch (err) { toast(err.message); }
+        });
+        actionsEl.append(logoutBtn);
+      }
+
+      if (!it.is_active && it.connection_status === 'open') {
+        const useBtn = el('button', { class: 'sec-btn', type: 'button', style: 'padding: 5px 10px; font-size: 12px;' }, 'Jadikan Aktif');
+        useBtn.addEventListener('click', async () => {
+          try {
+            await api(`/api/admin/whatsapp/instances/${encodeURIComponent(it.name)}/set-active`, { method: 'POST' });
+            toast(`Sesi "${it.name}" dijadikan instance aktif WATI`);
+            loadWhatsAppInstances();
+          } catch (err) { toast(err.message); }
+        });
+        actionsEl.append(useBtn);
+      }
+
+      const delBtn = el('button', { class: 'icon-btn', type: 'button', title: 'Hapus Sesi', style: 'color: var(--err); font-size: 14px;' }, '🗑');
+      delBtn.addEventListener('click', async () => {
+        if (!confirm(`Hapus sesi WhatsApp "${it.name}" dari Evolution?`)) return;
+        try {
+          await api(`/api/admin/whatsapp/instances/${encodeURIComponent(it.name)}`, { method: 'DELETE' });
+          toast('Sesi berhasil dihapus');
+          loadWhatsAppInstances();
+        } catch (err) { toast(err.message); }
+      });
+      actionsEl.append(delBtn);
+
+      card.append(infoEl, actionsEl);
+      container.append(card);
+    });
+  } catch (err) {
+    container.innerHTML = `<div class="error" style="padding: 10px;">${err.message}</div>`;
+  }
+}
+
+async function openWhatsAppQRModal(instanceName, initialBase64 = null) {
+  waActiveQRInstance = instanceName;
+  const dlg = $('#wa-qr-dlg');
+  if (!dlg) return;
+  dlg.showModal();
+
+  $('#wa-qr-title').textContent = `Scan QR: ${instanceName}`;
+  $('#wa-qr-loading').hidden = !!initialBase64;
+  $('#wa-qr-container').hidden = !initialBase64;
+  if (initialBase64) {
+    $('#wa-qr-image').src = initialBase64;
+  }
+
+  clearInterval(waPollTimer);
+
+  const fetchQR = async () => {
+    try {
+      const res = await api(`/api/admin/whatsapp/instances/${encodeURIComponent(instanceName)}/qr`);
+      if (res.status === 'open') {
+        onWhatsAppConnected(instanceName);
+        return;
+      }
+      if (res.qr && res.qr.base64) {
+        $('#wa-qr-image').src = res.qr.base64;
+        $('#wa-qr-loading').hidden = true;
+        $('#wa-qr-container').hidden = false;
+        if (res.qr.pairing_code) {
+          $('#wa-pairing-code-box').hidden = false;
+          $('#wa-pairing-code-text').textContent = res.qr.pairing_code;
+        } else {
+          $('#wa-pairing-code-box').hidden = true;
+        }
+      }
+    } catch (err) {
+      $('#wa-qr-timer').textContent = 'Galat: ' + err.message;
+    }
+  };
+
+  if (!initialBase64) {
+    await fetchQR();
+  }
+
+  // Polling status setiap 2.5 detik
+  waPollTimer = setInterval(async () => {
+    try {
+      const st = await api(`/api/admin/whatsapp/instances/${encodeURIComponent(instanceName)}/status`);
+      if (st.status === 'open') {
+        onWhatsAppConnected(instanceName);
+      }
+    } catch (_) {}
+  }, 2500);
+}
+
+function onWhatsAppConnected(instanceName) {
+  clearInterval(waPollTimer);
+  const dlg = $('#wa-qr-dlg');
+  if (dlg && dlg.open) dlg.close();
+  toast(`WhatsApp (${instanceName}) Berhasil Terhubung! 🎉`);
+  loadWhatsAppInstances();
+  loadChats().catch(() => {});
+}
+
+// Event listeners untuk QR dialog & WhatsApp management
+$('#wa-qr-close-btn')?.addEventListener('click', () => {
+  clearInterval(waPollTimer);
+  $('#wa-qr-dlg')?.close();
+});
+$('#wa-qr-cancel-btn')?.addEventListener('click', () => {
+  clearInterval(waPollTimer);
+  $('#wa-qr-dlg')?.close();
+});
+$('#wa-qr-refresh-btn')?.addEventListener('click', () => {
+  if (waActiveQRInstance) {
+    openWhatsAppQRModal(waActiveQRInstance);
+  }
+});
+$('#wa-refresh-instances-btn')?.addEventListener('click', () => {
+  loadWhatsAppInstances();
+});
+$('#wa-open-restore-btn')?.addEventListener('click', () => {
+  $('#import-dlg')?.showModal();
+});
+$('#wa-create-instance-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const nameInput = $('#wa-new-instance-name');
+  const name = (nameInput.value || '').trim();
+  if (!name) return;
+  const submitBtn = e.target.querySelector('button[type="submit"]');
+  submitBtn.disabled = true;
+  try {
+    const res = await api('/api/admin/whatsapp/instances', {
+      method: 'POST',
+      body: { name },
+    });
+    nameInput.value = '';
+    const qrBase64 = res.qr ? res.qr.base64 : null;
+    openWhatsAppQRModal(name, qrBase64);
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    submitBtn.disabled = false;
   }
 });
 

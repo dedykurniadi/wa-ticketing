@@ -111,10 +111,13 @@ type Store interface {
 }
 
 type Server struct {
-	Store     Store
-	Gateway   gateway.Gateway
-	Hub       *realtime.Hub
-	Syncer    *Syncer // boleh nil (endpoint sinkron membalas 503)
+	Store         Store
+	Gateway       gateway.Gateway
+	Evolution     *gateway.Evolution
+	WebhookURL    string
+	WebhookSecret string
+	Hub           *realtime.Hub
+	Syncer        *Syncer // boleh nil (endpoint sinkron membalas 503)
 	ImportMgr *wabackup.Manager
 	Disk      media.Disk
 	Loc     *time.Location
@@ -177,6 +180,13 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/admin/import-wa", s.authed(s.onlyRoles(s.handleAdminImportWA, model.RoleAdmin)))
 	mux.HandleFunc("GET /api/admin/import-wa/status", s.authed(s.onlyRoles(s.handleAdminImportWAStatus, model.RoleAdmin)))
 	mux.HandleFunc("POST /api/admin/import-wa/cancel", s.authed(s.onlyRoles(s.handleAdminImportWACancel, model.RoleAdmin)))
+	mux.HandleFunc("GET /api/admin/whatsapp/instances", s.authed(s.onlyRoles(s.handleListWhatsAppInstances, model.RoleAdmin)))
+	mux.HandleFunc("POST /api/admin/whatsapp/instances", s.authed(s.onlyRoles(s.handleCreateWhatsAppInstance, model.RoleAdmin)))
+	mux.HandleFunc("GET /api/admin/whatsapp/instances/{name}/qr", s.authed(s.onlyRoles(s.handleGetWhatsAppInstanceQR, model.RoleAdmin)))
+	mux.HandleFunc("GET /api/admin/whatsapp/instances/{name}/status", s.authed(s.onlyRoles(s.handleGetWhatsAppInstanceStatus, model.RoleAdmin)))
+	mux.HandleFunc("POST /api/admin/whatsapp/instances/{name}/set-active", s.authed(s.onlyRoles(s.handleSetActiveWhatsAppInstance, model.RoleAdmin)))
+	mux.HandleFunc("POST /api/admin/whatsapp/instances/{name}/logout", s.authed(s.onlyRoles(s.handleLogoutWhatsAppInstance, model.RoleAdmin)))
+	mux.HandleFunc("DELETE /api/admin/whatsapp/instances/{name}", s.authed(s.onlyRoles(s.handleDeleteWhatsAppInstance, model.RoleAdmin)))
 	mux.HandleFunc("GET /api/chats/{id}", hd(s.handleChatDetail))
 	mux.HandleFunc("GET /api/chats/{id}/members", hd(s.handleChatMembers))
 	mux.HandleFunc("GET /api/contacts", hd(s.handleContacts))

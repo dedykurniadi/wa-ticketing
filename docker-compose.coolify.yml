@@ -58,8 +58,9 @@ services:
       TZ: Asia/Jakarta
     volumes:
       - evolution_instances:/evolution/instances
-    ports:
-      - "8091:8080"   # Diarahkan Cloudflare tunnel evo.domain.com (localhost:8091)
+    # Evolution terisolasi murni di internal network docker (tidak diekspos ke publik)
+    # ports:
+    #   - "8091:8080"
 
   # ─── wa-ticketing ─────────────────────────────────────────────────────────
   wati:
@@ -80,8 +81,9 @@ services:
       # Pakai nama service "evolution" sebagai hostname internal
       EVOLUTION_BASE_URL: http://evolution:8080
       EVOLUTION_API_KEY: ${EVOLUTION_API_KEY}
-      EVOLUTION_INSTANCE: ${EVOLUTION_INSTANCE:-wa-prod}
+      EVOLUTION_INSTANCE: ${EVOLUTION_INSTANCE:-}
       WEBHOOK_SECRET: ${WEBHOOK_SECRET}
+      WEBHOOK_URL: http://wati:8080/webhook/evolution
       SEND_ENABLED: ${SEND_ENABLED:-false}
       # AI (opsional — kosongkan jika tidak dipakai)
       AI_BASE_URL: ${AI_BASE_URL:-}

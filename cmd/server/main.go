@@ -178,7 +178,20 @@ func run(log *slog.Logger) error {
 	mux.Handle("POST /webhook/evolution", webhookHandler)
 	mux.Handle("POST /webhook/evolution/", webhookHandler)
 	aiClient := &ai.Client{BaseURL: cfg.AIBaseURL, APIKey: cfg.AIAPIKey, Model: cfg.AIModel}
-	(&api.Server{Store: st, Gateway: gw, Hub: hub, Syncer: syncer, Disk: disk, Loc: cfg.Location, Log: log, AI: aiClient, SendEnabled: cfg.SendEnabled}).Routes(mux)
+	(&api.Server{
+		Store:         st,
+		Gateway:       gw,
+		Evolution:     gw,
+		WebhookURL:    cfg.WebhookURL,
+		WebhookSecret: cfg.WebhookSecret,
+		Hub:           hub,
+		Syncer:        syncer,
+		Disk:          disk,
+		Loc:           cfg.Location,
+		Log:           log,
+		AI:            aiClient,
+		SendEnabled:   cfg.SendEnabled,
+	}).Routes(mux)
 
 	static := http.FileServerFS(web.FS)
 	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {

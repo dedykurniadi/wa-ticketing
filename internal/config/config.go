@@ -20,6 +20,7 @@ type Config struct {
 	EvolutionAPIKey   string
 	EvolutionInstance string
 	WebhookSecret     string
+	WebhookURL        string
 
 	MediaDir    string // lokasi berkas lampiran (metadata ada di DB)
 	SendEnabled bool   // SEND_ENABLED=true untuk mengizinkan kirim pesan WA (default mati)
@@ -43,6 +44,7 @@ func Load() (*Config, error) {
 		EvolutionAPIKey:   os.Getenv("EVOLUTION_API_KEY"),
 		EvolutionInstance: os.Getenv("EVOLUTION_INSTANCE"),
 		WebhookSecret:     os.Getenv("WEBHOOK_SECRET"),
+		WebhookURL:        getenv("WEBHOOK_URL", "http://wati:8080/webhook/evolution"),
 		MediaDir:          getenv("MEDIA_DIR", "./data/media"),
 		SendEnabled:       parseBool(os.Getenv("SEND_ENABLED")),
 		AIBaseURL:         os.Getenv("AI_BASE_URL"),

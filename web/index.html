@@ -151,6 +151,13 @@
               <span>Messages, groups, sounds</span>
             </div>
           </button>
+          <button type="button" class="settings-nav-item admin-only-item" data-set-view="whatsapp" hidden>
+            <span class="set-nav-icon" data-icon="phone"></span>
+            <div class="set-nav-text">
+              <strong>Koneksi WhatsApp</strong>
+              <span>Scan QR, status nomor, kelola sesi</span>
+            </div>
+          </button>
           <button type="button" class="settings-nav-item" data-set-view="sync">
             <span class="set-nav-icon" data-icon="refresh"></span>
             <div class="set-nav-text">
@@ -458,6 +465,49 @@
           <div class="settings-card-section">
             <h4>Sounds & Alerts</h4>
             <label class="check"><input type="checkbox" id="pref-sound" checked> Play sound for incoming messages</label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-view Koneksi WhatsApp -->
+      <div id="settings-sub-whatsapp" class="settings-sub-stage" hidden>
+        <header class="settings-stage-head">
+          <button type="button" class="icon-btn settings-sub-back" aria-label="Kembali">←</button>
+          <h3>Koneksi WhatsApp</h3>
+        </header>
+        <div class="settings-stage-body">
+          <div class="settings-card-section">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+              <div>
+                <h4>Nomor WhatsApp Terhubung</h4>
+                <p class="settings-hint">Kelola akun WhatsApp yang terhubung untuk menerima dan mengirim pesan.</p>
+              </div>
+              <button type="button" id="wa-refresh-instances-btn" class="icon-btn" title="Segarkan status" data-icon="refresh"></button>
+            </div>
+            <div id="wa-instances-list" class="wa-instances-container">
+              <div class="settings-hint">Memuat status koneksi WhatsApp…</div>
+            </div>
+          </div>
+
+          <div class="settings-card-section">
+            <h4>Tambah / Sambungkan Nomor WhatsApp Baru</h4>
+            <p class="settings-hint">Buat sesi baru dan scan kode QR langsung dari HP WhatsApp Anda tanpa perlu membuka Evolution Manager.</p>
+            <form id="wa-create-instance-form" style="display: flex; gap: 8px; align-items: flex-end; margin-top: 6px; max-width: 440px;">
+              <label style="flex: 1; margin: 0;">Nama Sesi / Instance
+                <input type="text" id="wa-new-instance-name" placeholder="mis. wa-cs, wa-support" style="margin-top: 4px;" required>
+              </label>
+              <button type="submit" class="primary" style="white-space: nowrap; height: 36px;">+ Hubungkan & Scan QR</button>
+            </form>
+          </div>
+
+          <div class="settings-card-section">
+            <h4>Restore Riwayat Chat (Opsional)</h4>
+            <p class="settings-hint">Jika Anda memiliki backup chat WhatsApp lama (ZIP / msgstore), Anda dapat mengimpor seluruh riwayat chat ke WATI.</p>
+            <div>
+              <button type="button" id="wa-open-restore-btn" class="sec-btn" style="margin-top: 4px;">
+                <span data-icon="upload"></span> Buka Alat Impor Riwayat Chat
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -841,6 +891,45 @@
     <div class="dlg-actions avatar-dlg-actions">
       <button type="button" id="avatar-picker-cancel-btn">Batal</button>
       <button type="button" id="avatar-picker-save-btn" class="primary">Gunakan Avatar Ini</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="wa-qr-dlg">
+  <div class="dlg-content" style="max-width: 440px; text-align: center;">
+    <div class="dlg-header">
+      <h3 id="wa-qr-title">Pindai Kode QR WhatsApp</h3>
+      <button type="button" class="icon-btn-sm" id="wa-qr-close-btn" aria-label="Tutup">✕</button>
+    </div>
+    <div class="dlg-body" style="padding: 16px 20px;">
+      <div id="wa-qr-loading" style="padding: 30px; display: flex; flex-direction: column; align-items: center; gap: 10px;">
+        <span class="spin" style="width: 32px; height: 32px;"></span>
+        <span class="settings-hint">Memuat kode QR dari Evolution API…</span>
+      </div>
+      <div id="wa-qr-container" hidden>
+        <div style="background: #fff; padding: 12px; border-radius: 12px; display: inline-block; box-shadow: 0 4px 12px rgba(0,0,0,0.1); margin-bottom: 12px;">
+          <img id="wa-qr-image" style="width: 250px; height: 250px; display: block;" alt="WhatsApp QR Code">
+        </div>
+        <div id="wa-pairing-code-box" style="margin-bottom: 12px; font-weight: 600; font-size: 16px;" hidden>
+          Kode Pairing: <span id="wa-pairing-code-text" style="color: var(--accent); letter-spacing: 2px;"></span>
+        </div>
+        <div class="settings-hint" style="text-align: left; background: var(--panel-head); padding: 10px 14px; border-radius: 8px; font-size: 12.5px; line-height: 1.5;">
+          <strong>Langkah menghubungkan:</strong>
+          <ol style="margin: 4px 0 0 16px; padding: 0;">
+            <li>Buka WhatsApp di HP Anda</li>
+            <li>Ketuk <b>Menu (⋮)</b> atau <b>Pengaturan</b></li>
+            <li>Pilih <b>Perangkat Tertaut</b> lalu ketuk <b>Tautkan Perangkat</b></li>
+            <li>Arahkan kamera HP ke kode QR di atas</li>
+          </ol>
+        </div>
+        <div style="margin-top: 10px; display: flex; justify-content: space-between; align-items: center;">
+          <span id="wa-qr-timer" style="font-size: 12px; color: var(--muted);">Status: Menunggu scan…</span>
+          <button type="button" id="wa-qr-refresh-btn" class="link-btn" style="font-size: 12px;">Muat Ulang QR</button>
+        </div>
+      </div>
+    </div>
+    <div class="dlg-actions">
+      <button type="button" id="wa-qr-cancel-btn">Tutup</button>
     </div>
   </div>
 </dialog>
