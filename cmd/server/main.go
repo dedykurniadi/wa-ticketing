@@ -132,7 +132,6 @@ func run(log *slog.Logger) error {
 		Log:        log,
 	}
 	go syncer.Loop(ctx, 6*time.Hour)
-	go syncer.UnreadLoop(ctx, 15*time.Second)
 
 	onSaved := func(sv model.SavedMessage) {
 		if sv.Edited || sv.Deleted || sv.Reaction {

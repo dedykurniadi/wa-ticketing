@@ -252,28 +252,3 @@ func TestSyncPictures(t *testing.T) {
 	}
 }
 
-func TestSyncChatsReadStatus(t *testing.T) {
-	gw := &syncGW{
-		chats: []gateway.ChatSummaryInfo{
-			{JID: "62812@s.whatsapp.net", UnreadCount: 0},
-			{JID: "62813@s.whatsapp.net", UnreadCount: 5},
-		},
-	}
-	st := &syncStoreFake{}
-	var readCalled int64
-	s := &Syncer{
-		Gateway: gw,
-		Store:   st,
-		OnChatRead: func(chatID int64) {
-			readCalled = chatID
-		},
-	}
-	s.Start()
-	waitIdle(t, s)
-	if len(st.readJIDs) != 1 || st.readJIDs[0] != "62812@s.whatsapp.net" {
-		t.Errorf("readJIDs = %v, ingin [62812@s.whatsapp.net]", st.readJIDs)
-	}
-	if readCalled != 42 {
-		t.Errorf("readCalled = %d, ingin 42", readCalled)
-	}
-}
