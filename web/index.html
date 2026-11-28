@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>WA Tiket</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -30,6 +31,8 @@
     </button>
     <button type="button" class="nav-btn" data-tab="services" title="Layanan" aria-label="Layanan" data-icon="service"></button>
     <button type="button" class="nav-btn" data-tab="reports" title="Laporan" aria-label="Laporan" data-icon="report"></button>
+    <div style="flex: 1;"></div>
+    <button id="nav-settings-btn" type="button" class="nav-btn" title="Pengaturan" aria-label="Pengaturan" data-icon="gear"></button>
     <div id="nav-logo" class="nav-logo">
       <img src="/logo.png" alt="Logo">
     </div>
@@ -38,12 +41,6 @@
     <header class="side-head">
       <div id="me-avatar" class="avatar" aria-hidden="true"></div>
       <strong id="me-name"></strong>
-      <span class="grow"></span>
-      <button id="theme-btn" class="icon-btn" type="button" title="Ubah tema terang/gelap" aria-label="Ubah tema" data-icon="theme"></button>
-      <button id="settings-btn" class="icon-btn" type="button" title="Pengaturan" aria-label="Pengaturan" data-icon="gear" hidden></button>
-      <button id="import-btn" class="icon-btn" type="button" title="Impor Riwayat WhatsApp (ZIP)" aria-label="Impor Riwayat" data-icon="upload" hidden></button>
-      <button id="sync" class="icon-btn" type="button" title="Sinkron grup, anggota, kontak, dan foto dari WhatsApp" aria-label="Sinkron" data-icon="refresh"></button>
-      <button id="logout" class="icon-btn" type="button" title="Keluar" aria-label="Keluar" data-icon="logout"></button>
     </header>
     <div id="ws-status" class="ws-status" role="status" hidden>
       <span id="ws-status-text">Koneksi terputus, menyambungkan ulang…</span>
@@ -506,6 +503,89 @@
   <button type="button" role="menuitem" data-mact="edit"><span data-icon="edit"></span><span>Edit pesan</span></button>
   <button type="button" role="menuitem" data-mact="delete" class="danger-item"><span data-icon="trash"></span><span>Hapus untuk semua</span></button>
 </div>
+<dialog id="settings-dlg">
+  <div class="dlg-content">
+    <div class="dlg-header">
+      <h3>Pengaturan</h3>
+      <button type="button" class="icon-btn-sm" id="settings-close-btn" aria-label="Tutup">✕</button>
+    </div>
+    <div class="settings-menu-list">
+      <div class="settings-user-card">
+        <div id="settings-user-avatar" class="avatar"></div>
+        <div class="settings-user-info">
+          <strong id="settings-user-name"></strong>
+          <span id="settings-user-role" class="badge"></span>
+        </div>
+      </div>
+
+      <div class="settings-group">
+        <div class="settings-group-title">Akun & Keamanan</div>
+        <button type="button" class="settings-item-btn" id="open-chpass-btn">
+          <span data-icon="gear"></span>
+          <span>Ganti Password</span>
+          <span class="grow"></span>
+          <span class="arrow-right">›</span>
+        </button>
+      </div>
+
+      <div class="settings-group">
+        <div class="settings-group-title">Tampilan</div>
+        <button type="button" class="settings-item-btn" id="theme-btn">
+          <span data-icon="theme"></span>
+          <span id="theme-btn-text">Ubah Tema Terang / Gelap</span>
+        </button>
+      </div>
+
+      <div class="settings-group">
+        <div class="settings-group-title">WhatsApp</div>
+        <button type="button" class="settings-item-btn" id="sync">
+          <span data-icon="refresh"></span>
+          <span>Sinkron Kontak, Grup & Foto</span>
+        </button>
+      </div>
+
+      <div class="settings-group" id="admin-group" hidden>
+        <div class="settings-group-title">Administrasi</div>
+        <button type="button" class="settings-item-btn" id="settings-btn" hidden>
+          <span data-icon="gear"></span>
+          <span>Pengaturan Sistem & Instance</span>
+        </button>
+        <button type="button" class="settings-item-btn" id="import-btn" hidden>
+          <span data-icon="upload"></span>
+          <span>Impor Riwayat WhatsApp (ZIP)</span>
+        </button>
+      </div>
+
+      <div class="settings-group">
+        <button type="button" class="settings-item-btn danger" id="logout">
+          <span data-icon="logout"></span>
+          <span>Keluar</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="chpass-dlg">
+  <form id="chpass-form" method="dialog">
+    <h3>Ganti Password</h3>
+    <label>Password Saat Ini
+      <input type="password" id="chpass-old" autocomplete="current-password" required>
+    </label>
+    <label>Password Baru
+      <input type="password" id="chpass-new" autocomplete="new-password" minlength="6" required>
+    </label>
+    <label>Konfirmasi Password Baru
+      <input type="password" id="chpass-confirm" autocomplete="new-password" minlength="6" required>
+    </label>
+    <p id="chpass-error" class="error" role="alert"></p>
+    <div class="dlg-actions">
+      <button id="chpass-cancel" type="button">Batal</button>
+      <button id="chpass-submit" type="submit" class="primary">Simpan Password</button>
+    </div>
+  </form>
+</dialog>
+
 <div id="toast" role="status"></div>
 <script src="/app.js"></script>
 </body>

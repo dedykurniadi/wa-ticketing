@@ -309,6 +309,19 @@ button.older { align-self: center; background: var(--pill); border-radius: 8px; 
 .msg.has-media .quote { margin: 3px 2px 5px; }
 .time { display: inline-flex; align-items: center; justify-content: flex-end; gap: 3px; width: 100%; margin: 4px 0 0; color: var(--muted); font-size: 11px; line-height: 1.1; white-space: nowrap; }
 .edited-lbl { font-style: italic; opacity: .85; margin-right: 2px; }
+.original-lbl { font-style: italic; opacity: .85; margin-right: 3px; color: var(--muted); font-weight: 500; }
+.msg-stack { display: flex; flex-direction: column; gap: 3px; max-width: 72%; }
+.row-msg.out .msg-stack { align-items: flex-end; }
+.row-msg.in .msg-stack { align-items: flex-start; }
+.msg-stack .msg { max-width: 100%; }
+.msg.is-original {
+  opacity: .88;
+  border-left: 2.5px dashed color-mix(in srgb, var(--accent) 55%, var(--muted));
+  background: color-mix(in srgb, var(--panel-head) 65%, var(--in));
+}
+.msg.out.is-original {
+  background: color-mix(in srgb, var(--panel-head) 55%, var(--out));
+}
 .msg-audit {
   margin: 6px 0 2px;
   padding: 4px 7px;
@@ -983,4 +996,33 @@ dialog#import-dlg input { width: 100%; box-sizing: border-box; margin-top: 4px; 
 .stat-box { background: var(--panel-head); border: 1px solid rgba(128,128,128,.2); border-radius: 8px; padding: 8px; text-align: center; }
 .stat-num { display: block; font-size: 18px; font-weight: 600; color: var(--text); }
 .stat-lbl { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+/* ---- Menu Settings & Ganti Password ---- */
+dialog#settings-dlg { width: min(400px, 94vw); padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); overflow: hidden; box-shadow: var(--shadow); }
+dialog#settings-dlg::backdrop { background: rgba(0, 0, 0, .45); }
+#settings-dlg .dlg-content { display: flex; flex-direction: column; }
+#settings-dlg .dlg-header { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--line); background: var(--panel-head); }
+#settings-dlg .dlg-header h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.settings-menu-list { padding: 12px 14px; display: flex; flex-direction: column; gap: 14px; max-height: 80vh; overflow-y: auto; }
+.settings-user-card { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 8%, var(--hover)); }
+.settings-user-info { display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
+.settings-user-info strong { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.settings-group { display: flex; flex-direction: column; gap: 4px; }
+.settings-group-title { font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 2px; padding-left: 4px; }
+.settings-item-btn { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font-size: 13.5px; cursor: pointer; text-align: left; }
+.settings-item-btn:hover { background: var(--hover); }
+.settings-item-btn svg { width: 18px; height: 18px; color: var(--muted); flex: none; }
+.settings-item-btn.danger { color: var(--err); }
+.settings-item-btn.danger svg { color: var(--err); }
+.settings-item-btn .arrow-right { font-size: 16px; color: var(--muted); line-height: 1; }
+.icon-btn-sm { width: 28px; height: 28px; border: 0; background: transparent; color: var(--muted); border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 15px; }
+.icon-btn-sm:hover { background: var(--hover); color: var(--text); }
+
+dialog#chpass-dlg { width: min(400px, 94vw); }
+#chpass-dlg form { display: grid; gap: 12px; }
+#chpass-dlg h3 { margin: 0; font-weight: 600; }
+#chpass-dlg label { display: grid; gap: 4px; color: var(--muted); font-size: 13px; }
+#chpass-dlg input { width: 100%; box-sizing: border-box; background: var(--input); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; font-size: 14px; outline: none; }
+#chpass-dlg input:focus { border-color: var(--accent); }
+
 

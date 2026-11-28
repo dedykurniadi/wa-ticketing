@@ -107,7 +107,7 @@ const messageSelect = `
 	SELECT m.id, m.chat_id, m.wa_message_id, m.from_me,
 	       COALESCE(m.sender_jid, ''),
 	       COALESCE(NULLIF(ct.name, ''), NULLIF(m.sender_name, ''), NULLIF(ct.push_name, ''), ''),
-	       m.msg_type, m.body, COALESCE(m.album_id, ''), m.mentioned_jids,
+	       m.msg_type, m.body, m.original_body, COALESCE(m.album_id, ''), m.mentioned_jids,
 	       COALESCE(m.reply_to_wa_id, ''), COALESCE(m.reply_sender_jid, ''), COALESCE(m.reply_type, ''), COALESCE(m.reply_body, ''),
 	       m.wa_status, m.sent_at, m.edited_at, m.deleted_at, m.agent_id, COALESCE(a.name, ''),
 	       md.id, md.kind, md.status, md.mime, md.file_name, md.size_bytes
@@ -123,7 +123,7 @@ func scanMessage(row pgx.Row) (model.Message, error) {
 	var size *int64
 	var replyWAID, replySenderJID, replyType, replyBody string
 	if err := row.Scan(&m.ID, &m.ChatID, &m.WAMessageID, &m.FromMe, &m.SenderJID, &m.SenderName,
-		&m.Type, &m.Body, &m.AlbumID, &m.MentionedJIDs,
+		&m.Type, &m.Body, &m.OriginalBody, &m.AlbumID, &m.MentionedJIDs,
 		&replyWAID, &replySenderJID, &replyType, &replyBody,
 		&m.WAStatus, &m.SentAt, &m.EditedAt, &m.DeletedAt, &m.AgentID, &m.AgentName,
 		&mid, &kind, &status, &mime, &fname, &size); err != nil {

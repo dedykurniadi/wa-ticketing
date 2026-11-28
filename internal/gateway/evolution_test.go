@@ -847,3 +847,41 @@ func TestReactionAndSendActions(t *testing.T) {
 		t.Fatalf("jumlah panggilan gateway salah: %v", calls)
 	}
 }
+
+func TestInteractiveMessages(t *testing.T) {
+	gw := NewEvolution("http://localhost", "KEY", "WA")
+	raw := []byte(`{
+		"event": "messages.upsert",
+		"data": {
+			"key": {"id": "INT_1", "remoteJid": "628123@s.whatsapp.net", "fromMe": false},
+			"messageType": "interactiveMessage",
+			"message": {
+				"interactiveMessage": {
+					"header": {"title": "Promo Spesial"},
+					"body": {"text": "Dapatkan diskon 50%"},
+					"footer": {"text": "S&K berlaku"},
+					"nativeFlowMessage": {
+						"buttons": [
+							{"name": "cta_url", "buttonParamsJson": "{\"display_text\":\"Buka Link\"}"}
+						]
+					}
+				}
+			},
+			"messageTimestamp": 1700000000
+		}
+	}`)
+	ev, err := gw.ParseWebhook(raw)
+	if err != nil {
+		t.Fatalf("ParseWebhook gagal: %v", err)
+	}
+	if len(ev.Messages) != 1 {
+		t.Fatalf("harus 1 pesan, dapat %d", len(ev.Messages))
+	}
+	m := ev.Messages[0]
+	if m.Type != "interactive" {
+		t.Errorf("type harus interactive, dapat %q", m.Type)
+	}
+	if !strings.Contains(m.Body, "Promo Spesial") || !strings.Contains(m.Body, "Dapatkan diskon 50%") || !strings.Contains(m.Body, "Buka Link") {
+		t.Errorf("body tidak memuat konten interaktif: %q", m.Body)
+	}
+}

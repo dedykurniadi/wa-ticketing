@@ -277,11 +277,12 @@ func applyMessageEditTx(ctx context.Context, tx pgx.Tx, chatID int64, editAt tim
 	var targetBody string
 	var targetRaw json.RawMessage
 	var targetEditedAt *time.Time
+	var targetOriginalBody *string
 	err = tx.QueryRow(ctx, `
-		SELECT id, body, raw, edited_at
+		SELECT id, body, raw, edited_at, original_body
 		FROM messages
 		WHERE chat_id = $1 AND wa_message_id = $2
-		FOR UPDATE`, chatID, edit.TargetWAID).Scan(&targetID, &targetBody, &targetRaw, &targetEditedAt)
+		FOR UPDATE`, chatID, edit.TargetWAID).Scan(&targetID, &targetBody, &targetRaw, &targetEditedAt, &targetOriginalBody)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, false, nil
 	}
@@ -304,13 +305,18 @@ func applyMessageEditTx(ctx context.Context, tx pgx.Tx, chatID int64, editAt tim
 	if targetEditedAt != nil && !editAt.After(*targetEditedAt) && targetBody == newBody {
 		return targetID, false, nil
 	}
+	origBody := targetBody
+	if targetOriginalBody != nil && *targetOriginalBody != "" {
+		origBody = *targetOriginalBody
+	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE messages
 		SET body           = $2,
-		    mentioned_jids = CASE WHEN cardinality($3::text[]) > 0 THEN $3 ELSE mentioned_jids END,
-		    edited_at      = GREATEST(COALESCE(edited_at, $4), $4)
+		    original_body  = COALESCE(original_body, $3),
+		    mentioned_jids = CASE WHEN cardinality($4::text[]) > 0 THEN $4 ELSE mentioned_jids END,
+		    edited_at      = GREATEST(COALESCE(edited_at, $5), $5)
 		WHERE id = $1`,
-		targetID, newBody, nonNilStrings(newMentions), editAt,
+		targetID, newBody, origBody, nonNilStrings(newMentions), editAt,
 	); err != nil {
 		return 0, false, fmt.Errorf("perbarui pesan edit: %w", err)
 	}
@@ -511,7 +517,8 @@ func (s *Store) SetMessageReaction(ctx context.Context, messageID int64, senderJ
 func (s *Store) EditOutgoingMessage(ctx context.Context, messageID int64, newBody string, mentioned []string) error {
 	tag, err := s.Pool.Exec(ctx, `
 		UPDATE messages
-		SET body           = $2,
+		SET original_body  = COALESCE(original_body, body),
+		    body           = $2,
 		    mentioned_jids = CASE WHEN cardinality($3::text[]) > 0 THEN $3 ELSE mentioned_jids END,
 		    edited_at      = now()
 		WHERE id = $1 AND deleted_at IS NULL`,

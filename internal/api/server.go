@@ -25,6 +25,8 @@ import (
 // Store adalah akses data yang dibutuhkan API.
 type Store interface {
 	AgentForLogin(ctx context.Context, username string) (*model.Agent, string, error)
+	GetAgentPasswordHash(ctx context.Context, agentID int64) (string, error)
+	UpdateAgentPassword(ctx context.Context, agentID int64, newHash string, keepTokenHash string) error
 	CreateSession(ctx context.Context, agentID int64, tokenHash string, expires time.Time) error
 	AgentBySession(ctx context.Context, tokenHash string) (*model.Agent, error)
 	DeleteSession(ctx context.Context, tokenHash string) error
@@ -144,6 +146,7 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/logout", s.authed(s.handleLogout))
 	// Semua peran
 	mux.HandleFunc("GET /api/me", s.authed(s.handleMe))
+	mux.HandleFunc("POST /api/me/change-password", s.authed(s.handleChangePassword))
 	mux.HandleFunc("GET /api/media/{id}", s.authed(s.handleMedia))
 	mux.HandleFunc("GET /api/pictures/{jid}", s.authed(s.handlePicture))
 	mux.HandleFunc("GET /api/ticket-categories", s.authed(s.handleTicketCategories))
@@ -502,6 +505,64 @@ func (s *Server) handleMe(w http.ResponseWriter, _ *http.Request, a *model.Agent
 		"id": a.ID, "username": a.Username, "name": a.Name, "role": a.Role,
 		"timezone": s.Loc.String(),
 	})
+}
+
+func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request, a *model.Agent) {
+	var body struct {
+		OldPassword     string `json:"old_password"`
+		NewPassword     string `json:"new_password"`
+		ConfirmPassword string `json:"confirm_password"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	body.OldPassword = strings.TrimSpace(body.OldPassword)
+	body.NewPassword = strings.TrimSpace(body.NewPassword)
+	body.ConfirmPassword = strings.TrimSpace(body.ConfirmPassword)
+
+	if body.OldPassword == "" {
+		writeErr(w, http.StatusBadRequest, "password saat ini wajib diisi")
+		return
+	}
+	if len(body.NewPassword) < 6 {
+		writeErr(w, http.StatusBadRequest, "password baru minimal 6 karakter")
+		return
+	}
+	if body.NewPassword != body.ConfirmPassword {
+		writeErr(w, http.StatusBadRequest, "konfirmasi password tidak cocok")
+		return
+	}
+
+	currentHash, err := s.Store.GetAgentPasswordHash(r.Context(), a.ID)
+	if err != nil {
+		s.log().Error("ambil hash agent gagal", "err", err, "agent_id", a.ID)
+		writeErr(w, http.StatusInternalServerError, "kesalahan server")
+		return
+	}
+	if !auth.VerifyPassword(currentHash, body.OldPassword) {
+		writeErr(w, http.StatusUnauthorized, "password saat ini salah")
+		return
+	}
+
+	newHash, err := auth.HashPassword(body.NewPassword)
+	if err != nil {
+		s.log().Error("hash password baru gagal", "err", err)
+		writeErr(w, http.StatusInternalServerError, "kesalahan server")
+		return
+	}
+
+	var currentTokenHash string
+	if c, err := r.Cookie(cookieName); err == nil && c.Value != "" {
+		currentTokenHash = auth.HashToken(c.Value)
+	}
+
+	if err := s.Store.UpdateAgentPassword(r.Context(), a.ID, newHash, currentTokenHash); err != nil {
+		s.log().Error("update password agent gagal", "err", err, "agent_id", a.ID)
+		writeErr(w, http.StatusInternalServerError, "kesalahan server")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "message": "password berhasil diubah"})
 }
 
 // ---- chat & pesan ----

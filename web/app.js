@@ -111,7 +111,7 @@ const state = {
 const TYPE_LABEL = {
   image: 'Foto', video: 'Video', audio: 'Pesan suara', document: 'Dokumen',
   sticker: 'Stiker', location: 'Lokasi', contact: 'Kontak', poll: 'Polling',
-  albumMessage: 'Album media',
+  albumMessage: 'Album media', interactive: 'Pesan Interaktif', interactiveMessage: 'Pesan Interaktif',
 };
 const MAX_UPLOAD = 25 * 1024 * 1024;
 
@@ -1887,13 +1887,86 @@ function bubbleActions(target) {
   );
 }
 
+function makeBubble(m, bodyText, metaTimeEl, isOriginal = false, whoEl = null, tks = [], quote = null, media = null, contact = null, label = null) {
+  const hl = state.msgHighlight;
+  const deleted = !isOriginal && !!m.deleted_at;
+  const visual = !isOriginal && media && m.media && m.media.status === 'ok' && (m.media.kind === 'image' || m.media.kind === 'video') && !bodyText && !quote;
+  return el('div', {
+    class: 'msg ' + (m.from_me ? 'out' : 'in') + (m.ctx ? ' ctx' : '') + (isUnreadMsg(m) ? ' unread' : '') + (deleted ? ' deleted' : '') + (isOriginal ? ' is-original' : '') + (media ? ' has-media' : '') + (visual ? ' media-only' : ''),
+    oncontextmenu: (e) => {
+      if (isNOC() || state.selectMode || e.target.closest('a, video, audio')) return;
+      e.preventDefault();
+      openMsgMenu(e.clientX, e.clientY, m);
+    },
+  },
+    !isOriginal ? bubbleActions(m) : null,
+    whoEl,
+    tks.length ? el('div', { class: 'msg-tickets' }, tks) : null,
+    quote,
+    media,
+    contact,
+    label ? el('span', { class: 'kind' }, '[' + label.toLowerCase() + ']') : null,
+    !contact && bodyText ? el('span', { class: 'body' }, renderBodyText(bodyText, hl, m.mentions)) : null,
+    reactionsNode(m),
+    metaTimeEl,
+  );
+}
+
 function renderMsg(m, first) {
   const hl = state.msgHighlight;
   const quote = quoteNode(m, hl);
   const media = mediaNode(m, stickIfPinned, hl);
   const contact = !media && m.type === 'contact' ? contactNode(m.body, hl) : null;
   const label = !media && !contact ? (TYPE_LABEL[m.type] || (m.type !== 'text' ? m.type : null)) : null;
-  const { whoEl, tks, hasTicket, hasEnd, deleted, timeEl, auditEl } = bubbleMeta([m], first);
+  const { whoEl, tks, hasTicket, hasEnd, deleted } = bubbleMeta([m], first);
+
+  const hasEditHistory = !!(m.edited_at && m.original_body && m.original_body !== m.body);
+
+  if (hasEditHistory) {
+    const origTimeEl = el('span', {
+      class: 'time',
+      title: 'Waktu pesan asli: ' + state.fmt.dayMonYear.format(new Date(m.sent_at)) + ', ' + state.fmt.timeSec.format(new Date(m.sent_at)).replace(/\./g, ':'),
+    }, el('span', { class: 'original-lbl' }, 'original'), msgTime(m.sent_at));
+
+    const origBubble = makeBubble(m, m.original_body, origTimeEl, true, whoEl, tks, quote, media, contact, label);
+
+    const editTimeEl = el('span', {
+      class: 'time',
+      title: 'Diedit pada: ' + state.fmt.dayMonYear.format(new Date(m.edited_at)) + ', ' + state.fmt.timeSec.format(new Date(m.edited_at)).replace(/\./g, ':'),
+    }, deleted ? el('span', { class: 'deleted-lbl' }, 'dihapus') : null,
+       el('span', { class: 'edited-lbl' }, 'diedit'),
+       msgTime(m.edited_at), statusTick(m));
+
+    const editBubble = makeBubble(m, m.body, editTimeEl, false, null, [], null, null, null, null);
+
+    const stack = el('div', { class: 'msg-stack' }, origBubble, editBubble);
+    return buildMsgRow([m], first, stack, { 'data-id': m.id });
+  }
+
+  const timeEl = el('span', {
+    class: 'time',
+    title: state.fmt.dayMonYear.format(new Date(m.sent_at)) + ', ' + state.fmt.timeSec.format(new Date(m.sent_at)).replace(/\./g, ':'),
+  }, deleted ? el('span', { class: 'deleted-lbl' }, 'dihapus') : null,
+     m.edited_at ? el('span', { class: 'edited-lbl' }, 'diedit') : null,
+     msgTime(m.edited_at || m.sent_at), statusTick(m));
+
+  let auditEl = null;
+  if (deleted && m.deleted_at) {
+    const sentLabel = m.from_me ? 'Dikirim' : 'Diterima';
+    const sentFull = state.fmt.dayMonYear.format(new Date(m.sent_at)) + ', ' + state.fmt.timeSec.format(new Date(m.sent_at)).replace(/\./g, ':');
+    const delFull = state.fmt.dayMonYear.format(new Date(m.deleted_at)) + ', ' + state.fmt.timeSec.format(new Date(m.deleted_at)).replace(/\./g, ':');
+    auditEl = el('div', { class: 'msg-audit' },
+      el('div', { class: 'msg-audit-row sent', title: sentFull },
+        el('span', { class: 'msg-audit-lbl' }, sentLabel + ':'),
+        el('span', { class: 'msg-audit-val' }, msgTime(m.sent_at))
+      ),
+      el('div', { class: 'msg-audit-row del', title: delFull },
+        el('span', { class: 'msg-audit-lbl' }, 'Dihapus:'),
+        el('span', { class: 'msg-audit-val' }, msgTime(m.deleted_at))
+      )
+    );
+  }
+
   const visual = media && m.media.status === 'ok' && (m.media.kind === 'image' || m.media.kind === 'video') && !m.body && !quote && !auditEl;
   const bubble = el('div', {
     class: 'msg ' + (m.from_me ? 'out' : 'in') + (m.ctx ? ' ctx' : '') + (isUnreadMsg(m) ? ' unread' : '') + (deleted ? ' deleted' : '') + (media ? ' has-media' : '') + (visual ? ' media-only' : '') + (hasTicket ? ' has-ticket' : '') + (hasEnd ? ' end-msg' : ''),
@@ -4214,6 +4287,87 @@ $('#import-cancel-btn').addEventListener('click', async () => {
   $('#import-dlg').close();
 });
 
+// ---------- modal pengaturan & ganti password ----------
+$('#nav-settings-btn').addEventListener('click', () => {
+  if (state.me) {
+    $('#settings-user-name').textContent = state.me.name;
+    $('#settings-user-role').textContent = (state.me.role || '').toUpperCase();
+    $('#settings-user-avatar').replaceChildren(document.createTextNode(initials(state.me.name) || '?'));
+    $('#settings-user-avatar').style.background = avatarColor(state.me.name || 'me');
+    $('#admin-group').hidden = state.me.role !== 'admin';
+    $('#settings-btn').hidden = state.me.role !== 'admin';
+    $('#import-btn').hidden = state.me.role !== 'admin';
+  }
+  $('#settings-dlg').showModal();
+});
+
+$('#settings-close-btn').addEventListener('click', () => {
+  $('#settings-dlg').close();
+});
+
+$('#settings-btn').addEventListener('click', () => {
+  $('#settings-dlg').close();
+});
+
+$('#import-btn').addEventListener('click', () => {
+  $('#settings-dlg').close();
+});
+
+$('#open-chpass-btn').addEventListener('click', () => {
+  $('#chpass-error').textContent = '';
+  $('#chpass-error').style.display = 'none';
+  $('#chpass-old').value = '';
+  $('#chpass-new').value = '';
+  $('#chpass-confirm').value = '';
+  $('#chpass-dlg').showModal();
+});
+
+$('#chpass-cancel').addEventListener('click', () => {
+  $('#chpass-dlg').close();
+});
+
+$('#chpass-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const oldPass = $('#chpass-old').value.trim();
+  const newPass = $('#chpass-new').value.trim();
+  const confirmPass = $('#chpass-confirm').value.trim();
+  const errEl = $('#chpass-error');
+
+  if (!oldPass || !newPass || !confirmPass) {
+    errEl.textContent = 'Semua field wajib diisi';
+    errEl.style.display = 'block';
+    return;
+  }
+  if (newPass.length < 6) {
+    errEl.textContent = 'Password baru minimal 6 karakter';
+    errEl.style.display = 'block';
+    return;
+  }
+  if (newPass !== confirmPass) {
+    errEl.textContent = 'Konfirmasi password baru tidak cocok';
+    errEl.style.display = 'block';
+    return;
+  }
+
+  errEl.textContent = '';
+  errEl.style.display = 'none';
+  $('#chpass-submit').disabled = true;
+
+  try {
+    await api('/api/me/change-password', {
+      method: 'POST',
+      body: { old_password: oldPass, new_password: newPass, confirm_password: confirmPass },
+    });
+    toast('Password berhasil diubah');
+    $('#chpass-dlg').close();
+  } catch (err) {
+    errEl.textContent = err.message || 'Gagal mengubah password';
+    errEl.style.display = 'block';
+  } finally {
+    $('#chpass-submit').disabled = false;
+  }
+});
+
 // ---------- mulai ----------
 async function boot() {
   try {
@@ -4231,10 +4385,15 @@ async function boot() {
   $('#me-name').textContent = state.me.name;
   $('#me-avatar').replaceChildren(document.createTextNode(initials(state.me.name) || '?'));
   $('#me-avatar').style.background = avatarColor(state.me.name || 'me');
+  $('#settings-user-name').textContent = state.me.name;
+  $('#settings-user-role').textContent = (state.me.role || '').toUpperCase();
+  $('#settings-user-avatar').replaceChildren(document.createTextNode(initials(state.me.name) || '?'));
+  $('#settings-user-avatar').style.background = avatarColor(state.me.name || 'me');
   $('#login-view').hidden = true;
   $('#app').hidden = false;
   $('#app').classList.toggle('role-noc', isNOC());
   $('#app').classList.add('send-disabled');
+  $('#admin-group').hidden = state.me.role !== 'admin';
   $('#settings-btn').hidden = state.me.role !== 'admin';
   $('#import-btn').hidden = state.me.role !== 'admin';
   $('#info-btn').title = isNOC() ? 'Detail tiket' : 'Info grup / kontak';

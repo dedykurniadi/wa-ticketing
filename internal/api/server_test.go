@@ -256,6 +256,19 @@ func (f *fakeStore) AgentForLogin(_ context.Context, u string) (*model.Agent, st
 	}
 	return &f.agent, f.hash, nil
 }
+func (f *fakeStore) GetAgentPasswordHash(_ context.Context, agentID int64) (string, error) {
+	if agentID == f.agent.ID {
+		return f.hash, nil
+	}
+	return "", model.ErrNotFound
+}
+func (f *fakeStore) UpdateAgentPassword(_ context.Context, agentID int64, newHash string, _ string) error {
+	if agentID == f.agent.ID {
+		f.hash = newHash
+		return nil
+	}
+	return model.ErrNotFound
+}
 func (f *fakeStore) CreateSession(_ context.Context, _ int64, th string, _ time.Time) error {
 	f.sessions[th] = true
 	return nil
@@ -1340,5 +1353,28 @@ func TestAdminImportWARoutes(t *testing.T) {
 	// Request validasi error (zip_path kosong)
 	if w := e.req("POST", "/api/admin/import-wa", `{"zip_path":"","key_hex":"abc"}`, adminCookie); w.Code != http.StatusBadRequest {
 		t.Errorf("zip_path kosong harus 400, dapat %d", w.Code)
+	}
+}
+
+func TestChangePassword(t *testing.T) {
+	e := newEnv(t)
+	c := e.login(t)
+
+	// 1. Password salah
+	w := e.req("POST", "/api/me/change-password", `{"old_password":"salah","new_password":"baru123","confirm_password":"baru123"}`, c)
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("password salah harus 401, dapat %d", w.Code)
+	}
+
+	// 2. Konfirmasi tidak cocok
+	w = e.req("POST", "/api/me/change-password", `{"old_password":"pw-benar","new_password":"baru123","confirm_password":"beda"}`, c)
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("konfirmasi beda harus 400, dapat %d", w.Code)
+	}
+
+	// 3. Password sukses diubah
+	w = e.req("POST", "/api/me/change-password", `{"old_password":"pw-benar","new_password":"baru123","confirm_password":"baru123"}`, c)
+	if w.Code != http.StatusOK {
+		t.Errorf("sukses harus 200, dapat %d: %s", w.Code, w.Body)
 	}
 }

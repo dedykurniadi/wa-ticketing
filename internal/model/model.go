@@ -131,6 +131,7 @@ type Message struct {
 	SenderName    string            `json:"sender_name"`
 	Type          string            `json:"type"`
 	Body          string            `json:"body"`
+	OriginalBody  *string           `json:"original_body,omitempty"`
 	AlbumID       string            `json:"album_id,omitempty"`
 	MentionedJIDs []string          `json:"-"`
 	Mentions      map[string]string `json:"mentions,omitempty"`

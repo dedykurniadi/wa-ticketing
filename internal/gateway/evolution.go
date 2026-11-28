@@ -649,6 +649,26 @@ func extractContent(msg map[string]json.RawMessage, fallbackType string) (typ, b
 		}
 		return "", "", true
 	}
+	if raw, ok := msg["interactiveMessage"]; ok {
+		typ, body := formatInteractiveMessage(raw)
+		return typ, body, false
+	}
+	if raw, ok := msg["buttonsMessage"]; ok {
+		typ, body := formatButtonsMessage(raw)
+		return typ, body, false
+	}
+	if raw, ok := msg["listMessage"]; ok {
+		typ, body := formatListMessage(raw)
+		return typ, body, false
+	}
+	if raw, ok := msg["templateMessage"]; ok {
+		typ, body := formatInteractiveMessage(raw)
+		return typ, body, false
+	}
+	if raw, ok := msg["interactiveResponseMessage"]; ok {
+		typ, body := formatInteractiveResponse(raw)
+		return typ, body, false
+	}
 	for _, k := range skipKeys {
 		if _, ok := msg[k]; ok {
 			return "", "", true
@@ -860,6 +880,177 @@ func extractWAIDParam(paramsUpper string) string {
 		}
 	}
 	return ""
+}
+
+func formatInteractiveMessage(raw json.RawMessage) (string, string) {
+	var p struct {
+		Header *struct {
+			Title              string          `json:"title"`
+			Subtitle           string          `json:"subtitle"`
+			HasMediaAttachment bool            `json:"hasMediaAttachment"`
+			ImageMessage       json.RawMessage `json:"imageMessage"`
+			VideoMessage       json.RawMessage `json:"videoMessage"`
+			DocumentMessage    json.RawMessage `json:"documentMessage"`
+		} `json:"header"`
+		Body *struct {
+			Text string `json:"text"`
+		} `json:"body"`
+		Footer *struct {
+			Text string `json:"text"`
+		} `json:"footer"`
+		NativeFlowMessage *struct {
+			Buttons []struct {
+				Name             string `json:"name"`
+				ButtonParamsJSON string `json:"buttonParamsJson"`
+			} `json:"buttons"`
+		} `json:"nativeFlowMessage"`
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return "interactive", ""
+	}
+
+	var parts []string
+	if p.Header != nil {
+		if t := strings.TrimSpace(p.Header.Title); t != "" {
+			parts = append(parts, "*"+t+"*")
+		}
+		if s := strings.TrimSpace(p.Header.Subtitle); s != "" {
+			parts = append(parts, s)
+		}
+	}
+	if p.Body != nil {
+		if t := strings.TrimSpace(p.Body.Text); t != "" {
+			parts = append(parts, t)
+		}
+	} else if p.Header != nil {
+		for _, mraw := range []json.RawMessage{p.Header.ImageMessage, p.Header.VideoMessage, p.Header.DocumentMessage} {
+			if len(mraw) > 0 {
+				if cap := firstField(mraw, []string{"caption"}); cap != "" {
+					parts = append(parts, cap)
+					break
+				}
+			}
+		}
+	}
+	if p.Footer != nil {
+		if t := strings.TrimSpace(p.Footer.Text); t != "" {
+			parts = append(parts, "_"+t+"_")
+		}
+	}
+	if p.NativeFlowMessage != nil && len(p.NativeFlowMessage.Buttons) > 0 {
+		var btnLines []string
+		for _, b := range p.NativeFlowMessage.Buttons {
+			var param struct {
+				DisplayText string `json:"display_text"`
+			}
+			if b.ButtonParamsJSON != "" {
+				_ = json.Unmarshal([]byte(b.ButtonParamsJSON), &param)
+			}
+			txt := strings.TrimSpace(param.DisplayText)
+			if txt == "" {
+				txt = strings.TrimSpace(b.Name)
+			}
+			if txt != "" {
+				btnLines = append(btnLines, "[ "+txt+" ]")
+			}
+		}
+		if len(btnLines) > 0 {
+			parts = append(parts, strings.Join(btnLines, " · "))
+		}
+	}
+
+	body := strings.Join(parts, "\n\n")
+	return "interactive", body
+}
+
+func formatButtonsMessage(raw json.RawMessage) (string, string) {
+	var p struct {
+		ContentText string `json:"contentText"`
+		FooterText  string `json:"footerText"`
+		HeaderType  int    `json:"headerType"`
+		Buttons     []struct {
+			ButtonText *struct {
+				DisplayText string `json:"displayText"`
+			} `json:"buttonText"`
+		} `json:"buttons"`
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return "interactive", ""
+	}
+	var parts []string
+	if t := strings.TrimSpace(p.ContentText); t != "" {
+		parts = append(parts, t)
+	}
+	if t := strings.TrimSpace(p.FooterText); t != "" {
+		parts = append(parts, "_"+t+"_")
+	}
+	var btnLines []string
+	for _, b := range p.Buttons {
+		if b.ButtonText != nil && strings.TrimSpace(b.ButtonText.DisplayText) != "" {
+			btnLines = append(btnLines, "[ "+strings.TrimSpace(b.ButtonText.DisplayText)+" ]")
+		}
+	}
+	if len(btnLines) > 0 {
+		parts = append(parts, strings.Join(btnLines, " · "))
+	}
+	return "interactive", strings.Join(parts, "\n\n")
+}
+
+func formatListMessage(raw json.RawMessage) (string, string) {
+	var p struct {
+		Title       string `json:"title"`
+		Description string `json:"description"`
+		FooterText  string `json:"footerText"`
+		ButtonText  string `json:"buttonText"`
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return "interactive", ""
+	}
+	var parts []string
+	if t := strings.TrimSpace(p.Title); t != "" {
+		parts = append(parts, "*"+t+"*")
+	}
+	if t := strings.TrimSpace(p.Description); t != "" {
+		parts = append(parts, t)
+	}
+	if t := strings.TrimSpace(p.FooterText); t != "" {
+		parts = append(parts, "_"+t+"_")
+	}
+	if t := strings.TrimSpace(p.ButtonText); t != "" {
+		parts = append(parts, "[ "+t+" ]")
+	}
+	return "interactive", strings.Join(parts, "\n\n")
+}
+
+func formatInteractiveResponse(raw json.RawMessage) (string, string) {
+	var p struct {
+		Body *struct {
+			Text string `json:"text"`
+		} `json:"body"`
+		NativeFlowResponseMessage *struct {
+			Name       string `json:"name"`
+			ParamsJSON string `json:"paramsJson"`
+		} `json:"nativeFlowResponseMessage"`
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return "interactive", ""
+	}
+	if p.Body != nil && strings.TrimSpace(p.Body.Text) != "" {
+		return "interactive", strings.TrimSpace(p.Body.Text)
+	}
+	if p.NativeFlowResponseMessage != nil {
+		var params map[string]any
+		if p.NativeFlowResponseMessage.ParamsJSON != "" {
+			_ = json.Unmarshal([]byte(p.NativeFlowResponseMessage.ParamsJSON), &params)
+		}
+		if len(params) > 0 {
+			if id, ok := params["id"].(string); ok && id != "" {
+				return "interactive", "[ Pilihan: " + id + " ]"
+			}
+		}
+		return "interactive", "[ " + p.NativeFlowResponseMessage.Name + " ]"
+	}
+	return "interactive", ""
 }
 
 // ---- Mengirim pesan ----

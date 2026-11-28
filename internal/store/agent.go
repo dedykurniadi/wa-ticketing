@@ -100,3 +100,45 @@ func (s *Store) PurgeSessions(ctx context.Context) error {
 	_, err := s.Pool.Exec(ctx, `DELETE FROM sessions WHERE expires_at < now()`)
 	return err
 }
+
+// GetAgentPasswordHash mengembalikan hash password terkini milik agent berdasarkan ID.
+func (s *Store) GetAgentPasswordHash(ctx context.Context, agentID int64) (string, error) {
+	var hash string
+	err := s.Pool.QueryRow(ctx, `SELECT password_hash FROM agents WHERE id = $1 AND active`, agentID).Scan(&hash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", model.ErrNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("ambil hash password: %w", err)
+	}
+	return hash, nil
+}
+
+// UpdateAgentPassword memperbarui password agent dan menghapus sesi lain kecuali sesi saat ini.
+func (s *Store) UpdateAgentPassword(ctx context.Context, agentID int64, newHash string, keepTokenHash string) error {
+	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	tag, err := tx.Exec(ctx, `UPDATE agents SET password_hash = $2 WHERE id = $1 AND active`, agentID, newHash)
+	if err != nil {
+		return fmt.Errorf("update password: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return model.ErrNotFound
+	}
+
+	if keepTokenHash != "" {
+		if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE agent_id = $1 AND token_hash != $2`, agentID, keepTokenHash); err != nil {
+			return fmt.Errorf("bersihkan sesi lama: %w", err)
+		}
+	} else {
+		if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE agent_id = $1`, agentID); err != nil {
+			return fmt.Errorf("bersihkan sesi: %w", err)
+		}
+	}
+
+	return tx.Commit(ctx)
+}
