@@ -122,9 +122,12 @@ const MAX_UPLOAD = 25 * 1024 * 1024;
 // ---------- API ----------
 async function api(path, opts = {}) {
   const o = { credentials: 'same-origin', ...opts };
+  o.headers = { 'X-Requested-With': 'fetch', ...(opts.headers || {}) };
   if (o.body && typeof o.body !== 'string' && !(o.body instanceof FormData)) {
     o.body = JSON.stringify(o.body);
-    o.headers = { 'Content-Type': 'application/json', ...(o.headers || {}) };
+    o.headers['Content-Type'] = 'application/json';
+  } else if (!o.body && o.method && o.method.toUpperCase() === 'POST') {
+    o.headers['Content-Type'] = 'application/json';
   }
   const res = await fetch(path, o);
   if (res.status === 401 && path !== '/api/login') {
@@ -5012,7 +5015,7 @@ async function loadWhatsAppInstances() {
         logoutBtn.addEventListener('click', async () => {
           if (!confirm(`Putuskan koneksi nomor WhatsApp pada sesi "${it.name}"?`)) return;
           try {
-            await api(`/api/admin/whatsapp/instances/${encodeURIComponent(it.name)}/logout`, { method: 'POST' });
+            await api(`/api/admin/whatsapp/instances/${encodeURIComponent(it.name)}/logout`, { method: 'POST', body: {} });
             toast('Sesi WhatsApp berhasil diputuskan');
             loadWhatsAppInstances();
           } catch (err) { toast(err.message); }
@@ -5024,7 +5027,7 @@ async function loadWhatsAppInstances() {
         const useBtn = el('button', { class: 'sec-btn', type: 'button', style: 'padding: 5px 10px; font-size: 12px;' }, 'Jadikan Aktif');
         useBtn.addEventListener('click', async () => {
           try {
-            await api(`/api/admin/whatsapp/instances/${encodeURIComponent(it.name)}/set-active`, { method: 'POST' });
+            await api(`/api/admin/whatsapp/instances/${encodeURIComponent(it.name)}/set-active`, { method: 'POST', body: {} });
             toast(`Sesi "${it.name}" dijadikan instance aktif WATI`);
             loadWhatsAppInstances();
           } catch (err) { toast(err.message); }
@@ -5034,7 +5037,7 @@ async function loadWhatsAppInstances() {
         const syncWebhookBtn = el('button', { class: 'sec-btn', type: 'button', title: 'Perbarui konfigurasi webhook di Evolution API', style: 'padding: 5px 10px; font-size: 12px;' }, '🔄 Sinkron Webhook');
         syncWebhookBtn.addEventListener('click', async () => {
           try {
-            const res = await api(`/api/admin/whatsapp/instances/${encodeURIComponent(it.name)}/set-active`, { method: 'POST' });
+            const res = await api(`/api/admin/whatsapp/instances/${encodeURIComponent(it.name)}/set-active`, { method: 'POST', body: {} });
             if (res && res.webhook_warning) {
               toast(`Peringatan: ${res.webhook_warning}`);
             } else {
