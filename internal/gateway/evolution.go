@@ -327,12 +327,17 @@ type chatUpdatePayload struct {
 	RemoteJIDAlt string `json:"remoteJidAlt"`
 	UnreadCount  *int   `json:"unreadCount"`
 	UnreadMsgs   *int   `json:"unreadMessages"`
-	Update       struct {
+	Key          struct {
+		ID        string `json:"id"`
+		RemoteJID string `json:"remoteJid"`
+	} `json:"key"`
+	Update struct {
 		UnreadCount *int `json:"unreadCount"`
+		UnreadMsgs  *int `json:"unreadMessages"`
 	} `json:"update"`
 }
 
-// parseChatReadUpdate mengekstrak JID chat hanya jika unreadCount hadir secara eksplisit dan bernilai 0.
+// parseChatReadUpdate mengekstrak JID chat jika unreadCount bernilai <= 0 (terbaca).
 func parseChatReadUpdate(raw json.RawMessage) (string, bool) {
 	var d chatUpdatePayload
 	if err := json.Unmarshal(raw, &d); err != nil {
@@ -345,13 +350,20 @@ func parseChatReadUpdate(raw json.RawMessage) (string, bool) {
 	if unread == nil {
 		unread = d.UnreadMsgs
 	}
-	if unread == nil || *unread != 0 {
+	if unread == nil {
+		unread = d.Update.UnreadMsgs
+	}
+	if unread == nil || *unread > 0 {
 		return "", false
 	}
 	jid := d.RemoteJID
 	if jid == "" {
 		jid = d.ID
 	}
+	if jid == "" {
+		jid = d.Key.RemoteJID
+	}
+	jid = CleanJID(jid)
 	jid = preferPhoneJID(jid, d.RemoteJIDAlt)
 	if _, ok := classifyJID(jid); !ok {
 		return "", false

@@ -912,7 +912,8 @@ func TestFetchChats(t *testing.T) {
 				"unreadCount": 3,
 				"lastMessage": {
 					"key": {
-						"remoteJid": "120363230011206663@g.us"
+						"remoteJid": "120363230011206663@g.us",
+						"senderPn": "6289999999@s.whatsapp.net"
 					}
 				}
 			}

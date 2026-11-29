@@ -500,8 +500,11 @@ func (e *Evolution) FetchChats(ctx context.Context) ([]ChatSummaryInfo, error) {
 		if jid == "" {
 			jid = item.LastMessage.Key.RemoteJID
 		}
-		if senderPn := item.LastMessage.Key.SenderPN; senderPn != "" && strings.HasSuffix(senderPn, "@s.whatsapp.net") {
-			jid = senderPn
+		// HANYA gunakan senderPn jika JID utama adalah LID personal (@lid), JANGAN timpa group (@g.us)
+		if strings.HasSuffix(jid, "@lid") {
+			if senderPn := item.LastMessage.Key.SenderPN; senderPn != "" && strings.HasSuffix(senderPn, "@s.whatsapp.net") {
+				jid = senderPn
+			}
 		}
 		jid = CleanJID(jid)
 		if _, ok := classifyJID(jid); !ok || seen[jid] {
