@@ -960,3 +960,46 @@ func TestMessagesUpdateReadSetsReadChats(t *testing.T) {
 		t.Errorf("ReadChats = %v, ingin [257646514942081@lid]", ev.ReadChats)
 	}
 }
+
+// Payload nyata findChats Evolution v2.3.0: "id" null, JID di lastMessage.key, unreadCount selalu 0,
+// dan status pesan terakhir menjadi READ setelah chat dibuka di HP.
+func TestFetchChatsLastMessageStatus(t *testing.T) {
+	body := `[
+	  {"id":null,"unreadCount":0,"lastMessage":{"key":{"id":"3B6DC6E2C38D352B7E0B","fromMe":false,"remoteJid":"120363430680068980@g.us","participant":"257646514942081@lid"},"status":"READ"}},
+	  {"id":null,"unreadCount":0,"lastMessage":{"key":{"id":"3B94235672AC4FD1BA19","fromMe":false,"senderPn":"6281268101787@s.whatsapp.net","remoteJid":"257646514942081@lid"},"status":"DELIVERY_ACK"}},
+	  {"id":null,"unreadCount":0,"lastMessage":{"key":{"id":"3EB065DC9A8CC52E937913","fromMe":true,"remoteJid":"267718683037776@lid"},"status":"SERVER_ACK"}}
+	]`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/chat/findChats/inst" || r.Method != http.MethodPost {
+			t.Errorf("request tak terduga: %s %s", r.Method, r.URL.Path)
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+
+	e := NewEvolution(srv.URL, "key", "inst")
+	chats, err := e.FetchChats(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(chats) != 3 {
+		t.Fatalf("len = %d, ingin 3: %+v", len(chats), chats)
+	}
+	g := chats[0]
+	if g.JID != "120363430680068980@g.us" || g.LastMessageID != "3B6DC6E2C38D352B7E0B" || g.LastFromMe || g.LastStatus != 3 {
+		t.Errorf("grup = %+v", g)
+	}
+	p := chats[1]
+	if p.JID != "6281268101787@s.whatsapp.net" || p.LastMessageID != "3B94235672AC4FD1BA19" || p.LastStatus != 2 {
+		t.Errorf("personal = %+v", p)
+	}
+	o := chats[2]
+	if !o.LastFromMe || o.LastStatus != 1 {
+		t.Errorf("keluar = %+v", o)
+	}
+	for _, c := range chats {
+		if c.UnreadCount != 0 {
+			t.Errorf("UnreadCount = %d, ingin 0", c.UnreadCount)
+		}
+	}
+}

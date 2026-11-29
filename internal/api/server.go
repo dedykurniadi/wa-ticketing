@@ -721,6 +721,11 @@ func (s *Server) handleChats(w http.ResponseWriter, r *http.Request, a *model.Ag
 	}
 	archived := r.URL.Query().Get("archived") == "1"
 	unreadOnly := r.URL.Query().Get("unread") == "1"
+	if s.Syncer != nil {
+		// Selaraskan status baca dari HP di latar belakang (dibatasi jeda & satu putaran sekaligus);
+		// hasilnya sampai ke UI lewat event realtime "chats".
+		s.Syncer.TriggerReadSync()
+	}
 	chats, err := s.Store.ListChats(r.Context(), a.ID, r.URL.Query().Get("q"), ct, archived, unreadOnly, intParam(r, "limit", 200, 1, 500))
 	if err != nil {
 		s.log().Error("daftar chat gagal", "err", err)

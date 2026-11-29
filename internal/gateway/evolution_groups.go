@@ -486,9 +486,12 @@ func (e *Evolution) FetchChats(ctx context.Context) ([]ChatSummaryInfo, error) {
 			UnreadMessages *int    `json:"unreadMessages"`
 			LastMessage    struct {
 				Key struct {
+					ID        string `json:"id"`
+					FromMe    bool   `json:"fromMe"`
 					RemoteJID string `json:"remoteJid"`
 					SenderPN  string `json:"senderPn"`
 				} `json:"key"`
+				Status json.RawMessage `json:"status"`
 			} `json:"lastMessage"`
 		}
 		if err := json.Unmarshal(raw, &item); err != nil {
@@ -519,8 +522,11 @@ func (e *Evolution) FetchChats(ctx context.Context) ([]ChatSummaryInfo, error) {
 			unread = *item.UnreadMessages
 		}
 		out = append(out, ChatSummaryInfo{
-			JID:         jid,
-			UnreadCount: unread,
+			JID:           jid,
+			UnreadCount:   unread,
+			LastMessageID: item.LastMessage.Key.ID,
+			LastFromMe:    item.LastMessage.Key.FromMe,
+			LastStatus:    parseWAStatus(item.LastMessage.Status),
 		})
 	}
 	return out, nil
