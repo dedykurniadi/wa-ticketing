@@ -65,6 +65,18 @@ func (s *Server) handleChatRead(w http.ResponseWriter, r *http.Request, a *model
 	if st, err := s.Store.GetSettings(r.Context()); err == nil && s.SendEnabled && (in.ForceWA || st.ReadReceiptMode == "on_open") {
 		sentWA = s.sendReadReceipts(r.Context(), id)
 	}
+	if in.ForceWA && !sentWA {
+		if _, keys, err := s.Store.UnreadIncomingForWA(r.Context(), id); err == nil && len(keys) > 0 {
+			var maxID int64
+			for _, k := range keys {
+				if k.ID > maxID {
+					maxID = k.ID
+				}
+			}
+			_ = s.Store.MarkWAReadDone(r.Context(), id, maxID)
+			changed = true
+		}
+	}
 	if changed || sentWA {
 		s.Hub.Publish(realtime.Event{Type: "chats", ChatID: id})
 	}

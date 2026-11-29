@@ -480,10 +480,11 @@ func (e *Evolution) FetchChats(ctx context.Context) ([]ChatSummaryInfo, error) {
 	seen := make(map[string]bool, len(rawList))
 	for _, raw := range rawList {
 		var item struct {
-			ID          *string `json:"id"`
-			RemoteJID   string  `json:"remoteJid"`
-			UnreadCount *int    `json:"unreadCount"`
-			LastMessage struct {
+			ID             *string `json:"id"`
+			RemoteJID      string  `json:"remoteJid"`
+			UnreadCount    *int    `json:"unreadCount"`
+			UnreadMessages *int    `json:"unreadMessages"`
+			LastMessage    struct {
 				Key struct {
 					RemoteJID string `json:"remoteJid"`
 					SenderPN  string `json:"senderPn"`
@@ -494,7 +495,7 @@ func (e *Evolution) FetchChats(ctx context.Context) ([]ChatSummaryInfo, error) {
 			continue
 		}
 		jid := item.RemoteJID
-		if jid == "" && item.ID != nil {
+		if jid == "" && item.ID != nil && (strings.HasSuffix(*item.ID, "@g.us") || strings.HasSuffix(*item.ID, "@s.whatsapp.net") || strings.HasSuffix(*item.ID, "@lid")) {
 			jid = *item.ID
 		}
 		if jid == "" {
@@ -514,6 +515,8 @@ func (e *Evolution) FetchChats(ctx context.Context) ([]ChatSummaryInfo, error) {
 		unread := 0
 		if item.UnreadCount != nil {
 			unread = *item.UnreadCount
+		} else if item.UnreadMessages != nil {
+			unread = *item.UnreadMessages
 		}
 		out = append(out, ChatSummaryInfo{
 			JID:         jid,

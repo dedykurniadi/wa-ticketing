@@ -1354,7 +1354,7 @@ async function markChatReadWithReceipt(c) {
     const res = await api(`/api/chats/${c.id}/read`, { method: 'POST', body: { up_to_id: 0, force_wa: true } });
     c.unread = 0;
     c.marked_unread = false;
-    if (res && res.wa_sent) c.wa_unread = 0;
+    c.wa_unread = 0;
     if (state.cur && state.cur.id === c.id && !state.roTicket) {
       if (res && advanceWAReadID(res.wa_read_id)) syncUnreadBubbles();
     }
