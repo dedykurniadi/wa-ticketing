@@ -159,47 +159,6 @@ func (s *Syncer) Loop(ctx context.Context, every time.Duration) {
 	}
 }
 
-// SyncUnread mengambil status unread terbaru dari Evolution API dan menyelaraskannya ke store WATI.
-func (s *Syncer) SyncUnread(ctx context.Context) {
-	if s.Gateway == nil || s.Store == nil {
-		return
-	}
-	chctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	chatSummaries, err := s.Gateway.FetchChats(chctx)
-	if err != nil {
-		return
-	}
-	for _, ch := range chatSummaries {
-		if ctx.Err() != nil {
-			return
-		}
-		if ch.JID != "" {
-			cid, changed, rerr := s.Store.SyncChatUnreadFromWA(ctx, ch.JID, ch.UnreadCount)
-			if rerr == nil && changed && s.OnChatRead != nil {
-				s.OnChatRead(cid)
-			}
-		}
-	}
-}
-
-// UnreadLoop menjalankan sinkronisasi ringan status unread chat setiap interval tertentu (default 15 detik).
-func (s *Syncer) UnreadLoop(ctx context.Context, every time.Duration) {
-	if every <= 0 {
-		every = 15 * time.Second
-	}
-	t := time.NewTicker(every)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-			s.SyncUnread(ctx)
-		}
-	}
-}
-
 func (s *Syncer) loop() {
 	for {
 		s.runOnce()
@@ -316,26 +275,6 @@ func (s *Syncer) runOnce() {
 		pctx, pcancel := context.WithTimeout(ctx, 45*time.Second)
 		picturesN = s.syncPictures(pctx)
 		pcancel()
-	}
-
-	// Sinkronisasi status baca chat dari gateway.
-	chctx, chcancel := context.WithTimeout(ctx, 15*time.Second)
-	chatSummaries, cherr := s.Gateway.FetchChats(chctx)
-	chcancel()
-	if cherr != nil {
-		errs = append(errs, fmt.Errorf("chat unread: %w", cherr))
-	} else {
-		for _, ch := range chatSummaries {
-			if ctx.Err() != nil {
-				return
-			}
-			if ch.JID != "" {
-				cid, changed, rerr := s.Store.SyncChatUnreadFromWA(ctx, ch.JID, ch.UnreadCount)
-				if rerr == nil && changed && s.OnChatRead != nil {
-					s.OnChatRead(cid)
-				}
-			}
-		}
 	}
 
 	now := time.Now().UTC()
