@@ -47,6 +47,13 @@ func (h *Hub) Subscribe() (<-chan Event, func()) {
 	}
 }
 
+// Subscribers mengembalikan jumlah pelanggan aktif (koneksi WebSocket terbuka).
+func (h *Hub) Subscribers() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.subs)
+}
+
 // Publish tidak pernah memblokir: pelanggan yang lambat kehilangan event
 // (UI akan memuat ulang saat tersambung kembali).
 func (h *Hub) Publish(e Event) {

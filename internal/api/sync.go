@@ -31,6 +31,7 @@ type SyncStore interface {
 	SaveMessage(ctx context.Context, m gateway.Message) (model.SavedMessage, error)
 	MarkChatReadByJID(ctx context.Context, chatJID string) (chatID int64, changed bool, err error)
 	SyncChatUnreadFromWA(ctx context.Context, chatJID string, unreadCount int) (chatID int64, changed bool, err error)
+	UpdateMessageStatus(ctx context.Context, chatJID, waMessageID string, status int) (chatID, messageID int64, changed bool, err error)
 }
 
 type SyncStatus struct {
@@ -62,10 +63,20 @@ type Syncer struct {
 	// FetchImage mengunduh foto profil dari URL (nil = foto profil tidak diunduh).
 	FetchImage func(ctx context.Context, url string) (mime string, data []byte, err error)
 
+	// Active melaporkan apakah ada agen yang sedang membuka aplikasi (mis. koneksi WebSocket aktif).
+	// Dipakai ReadStatusLoop untuk memilih interval cepat/lambat; nil = dianggap selalu aktif.
+	Active func() bool
+
 	mu      sync.Mutex
 	status  SyncStatus
 	pending bool
 	timer   *time.Timer
+
+	// Sinkron status baca dari HP (lihat sync_read.go).
+	readMu      sync.Mutex
+	readRunning bool
+	readLast    time.Time
+	readSeen    map[string]string // jid chat -> wa_message_id terakhir yang sudah diproses
 }
 
 func (s *Syncer) log() *slog.Logger {

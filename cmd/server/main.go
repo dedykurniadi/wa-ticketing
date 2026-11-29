@@ -129,9 +129,13 @@ func run(log *slog.Logger) error {
 		FetchImage: imgFetcher.Image,
 		OnDone:     func() { hub.Publish(realtime.Event{Type: "chats"}) },
 		OnChatRead: func(chatID int64) { hub.Publish(realtime.Event{Type: "chats", ChatID: chatID}) },
+		Active:     func() bool { return hub.Subscribers() > 0 },
 		Log:        log,
 	}
 	go syncer.Loop(ctx, 6*time.Hour)
+	// HP WA = sumber kebenaran status baca. Evolution tidak mengirim webhook saat grup dibaca di HP,
+	// jadi status baca ditanyakan berkala: 10 dtk saat ada agen online, 60 dtk saat tidak ada.
+	go syncer.ReadStatusLoop(ctx, 10*time.Second, 60*time.Second)
 
 	onSaved := func(sv model.SavedMessage) {
 		if sv.Edited || sv.Deleted || sv.Reaction {

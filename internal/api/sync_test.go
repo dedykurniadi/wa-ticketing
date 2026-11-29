@@ -57,6 +57,10 @@ type syncStoreFake struct {
 	jobs             []model.PictureJob
 	pics             []string
 	readJIDs         []string
+
+	statusCalls     []string // "jid|wa_message_id" tiap UpdateMessageStatus
+	statusErr       error
+	statusUnchanged bool
 }
 
 func (s *syncStoreFake) SaveMessage(_ context.Context, m gateway.Message) (model.SavedMessage, error) {
@@ -109,6 +113,17 @@ func (s *syncStoreFake) SyncChatUnreadFromWA(_ context.Context, jid string, unre
 		return 42, true, nil
 	}
 	return 42, false, nil
+}
+
+func (s *syncStoreFake) UpdateMessageStatus(_ context.Context, jid, waID string, status int) (int64, int64, bool, error) {
+	s.statusCalls = append(s.statusCalls, jid+"|"+waID)
+	if s.statusErr != nil {
+		return 0, 0, false, s.statusErr
+	}
+	if s.statusUnchanged {
+		return 42, 7, false, nil
+	}
+	return 42, 7, true, nil
 }
 
 func waitIdle(t *testing.T, s *Syncer) SyncStatus {

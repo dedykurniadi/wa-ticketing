@@ -123,9 +123,16 @@ func CleanJID(jid string) string {
 }
 
 // ChatSummaryInfo menyimpan info ringkas chat beserta jumlah pesan yang belum dibaca dari WhatsApp.
+//
+// UnreadCount TIDAK dapat diandalkan: Evolution v2.3.0 selalu mengisinya 0 walau chat belum dibaca.
+// Sinyal baca yang andal adalah status pesan terakhir (LastStatus): READ/PLAYED berarti chat sudah
+// dibuka di HP (Evolution tidak memancarkan webhook untuk ini pada grup).
 type ChatSummaryInfo struct {
-	JID         string
-	UnreadCount int
+	JID           string
+	UnreadCount   int
+	LastMessageID string // key.id (wa_message_id) pesan terakhir di chat
+	LastFromMe    bool   // true bila pesan terakhir dikirim oleh kita
+	LastStatus    int    // level status pesan terakhir: 1 sent, 2 delivered, 3 read, 4 played; 0 = tidak diketahui
 }
 
 // PhoneFromJID mengembalikan nomor (angka saja) dari JID @s.whatsapp.net, selain itu "".
