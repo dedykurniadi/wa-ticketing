@@ -359,7 +359,7 @@ func (e *Evolution) FetchMessages(ctx context.Context, since time.Time, maxPages
 		}
 		allOlder := !since.IsZero()
 		for _, rec := range records {
-			m, ok, err := parseUpsert(rec)
+			m, ok, err := parseUpsert(rec, e.isSelf(""))
 			if err != nil || !ok {
 				continue
 			}

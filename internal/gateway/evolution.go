@@ -21,6 +21,7 @@ type Evolution struct {
 	instance string
 	client   *http.Client
 	slow     *http.Client // untuk respons besar (daftar grup/kontak)
+	selfIDs  map[string]bool // identitas akun sendiri (nomor/LID) dari SELF_JIDS
 }
 
 var _ Gateway = (*Evolution)(nil)
@@ -35,11 +36,34 @@ func NewEvolution(baseURL, apiKey, instance string) *Evolution {
 	}
 }
 
+// SetSelfJIDs mengisi identitas akun sendiri (mis. LID) yang tidak ada di webhook.
+// Nomor telepon pemilik instance dibaca otomatis dari field "sender" webhook.
+func (e *Evolution) SetSelfJIDs(jids []string) {
+	e.selfIDs = map[string]bool{}
+	for _, j := range jids {
+		if k := selfKey(j); k != "" {
+			e.selfIDs[k] = true
+		}
+	}
+}
+
+// selfKey menormalkan JID: buang sufiks device (":12") dan spasi.
+func selfKey(jid string) string {
+	jid = strings.TrimSpace(jid)
+	user, server, ok := strings.Cut(jid, "@")
+	if !ok || user == "" {
+		return ""
+	}
+	user, _, _ = strings.Cut(user, ":")
+	return user + "@" + server
+}
+
 // ---- Parsing webhook ----
 
 type envelope struct {
 	Event    string          `json:"event"`
 	Instance string          `json:"instance"`
+	Sender   string          `json:"sender"` // nomor pemilik instance
 	Data     json.RawMessage `json:"data"`
 }
 
@@ -121,7 +145,7 @@ func (e *Evolution) ParseWebhook(body []byte) (*Event, error) {
 			return nil, err
 		}
 		for _, raw := range items {
-			msg, ok, err := parseUpsert(raw)
+			msg, ok, err := parseUpsert(raw, e.isSelf(env.Sender))
 			if err != nil {
 				return nil, err
 			}
@@ -495,7 +519,16 @@ func toTime(ts int64) time.Time {
 	return time.Unix(ts, 0).UTC()
 }
 
-func parseUpsert(raw json.RawMessage) (Message, bool, error) {
+// isSelf membangun pencocok identitas akun sendiri: SELF_JIDS + nomor pemilik instance.
+func (e *Evolution) isSelf(ownerPN string) func(string) bool {
+	owner := selfKey(ownerPN)
+	return func(jid string) bool {
+		k := selfKey(jid)
+		return k != "" && (k == owner || e.selfIDs[k])
+	}
+}
+
+func parseUpsert(raw json.RawMessage, isSelf func(string) bool) (Message, bool, error) {
 	var d upsertData
 	if err := json.Unmarshal(raw, &d); err != nil {
 		return Message{}, false, fmt.Errorf("data pesan tidak valid: %w", err)
@@ -598,7 +631,17 @@ func parseUpsert(raw json.RawMessage) (Message, bool, error) {
 		Raw:      append(json.RawMessage(nil), raw...),
 	}
 
-	if !d.Key.FromMe {
+	// Evolution kadang menandai pesan grup yang dikirim dari HP sendiri dengan fromMe=false
+	// (grup beralamat @lid). Jika pengirimnya identitas akun sendiri, perlakukan sebagai pesan keluar.
+	if !m.FromMe && chatType == ChatGroup && isSelf != nil &&
+		(isSelf(d.Key.Participant) || isSelf(d.Key.ParticipantAlt) || isSelf(d.Key.ParticipantPN)) {
+		m.FromMe = true
+		if m.WAStatus == 0 {
+			m.WAStatus = 1
+		}
+	}
+
+	if !m.FromMe {
 		m.SenderName = d.PushName
 		if chatType == ChatGroup {
 			partAlt := d.Key.ParticipantAlt
