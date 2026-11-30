@@ -1854,43 +1854,30 @@ function bubbleMeta(items, first) {
   const edited = !!editedItem;
   const deletedItem = items.find((m) => !!m.deleted_at);
   const deleted = !!deletedItem;
-  const deletedTitle = deleted && deletedItem.deleted_at
-    ? 'Dihapus pada ' + state.fmt.dayMonYear.format(new Date(deletedItem.deleted_at)) + ' ' + clock(deletedItem.deleted_at)
-    : 'Pesan ini dihapus di WhatsApp';
-  const timeEl = el('span', {
-    class: 'time',
-    title: state.fmt.dayMonYear.format(new Date(last.sent_at)) + ', ' + state.fmt.timeSec.format(new Date(last.sent_at)).replace(/\./g, ':'),
-  }, deleted ? el('span', { class: 'deleted-lbl', title: deletedTitle }, 'dihapus') : null,
-     edited ? el('span', { class: 'edited-lbl' }, 'diedit') : null,
-     msgTime(last.sent_at), statusTick(last));
 
-  let auditEl = null;
-  if (edited || deleted) {
-    const auditRows = [];
-    const sentLabel = m0.from_me ? 'Dikirim' : 'Diterima';
-    const sentFull = state.fmt.dayMonYear.format(new Date(m0.sent_at)) + ', ' + state.fmt.timeSec.format(new Date(m0.sent_at)).replace(/\./g, ':');
-    auditRows.push(el('div', { class: 'msg-audit-row sent', title: sentFull },
-      el('span', { class: 'msg-audit-lbl' }, sentLabel + ':'),
-      el('span', { class: 'msg-audit-val' }, msgTime(m0.sent_at))
-    ));
-    if (edited && editedItem.edited_at) {
-      const editFull = state.fmt.dayMonYear.format(new Date(editedItem.edited_at)) + ', ' + state.fmt.timeSec.format(new Date(editedItem.edited_at)).replace(/\./g, ':');
-      auditRows.push(el('div', { class: 'msg-audit-row edit', title: editFull },
-        el('span', { class: 'msg-audit-lbl' }, 'Diedit:'),
-        el('span', { class: 'msg-audit-val' }, msgTime(editedItem.edited_at))
-      ));
-    }
-    if (deleted && deletedItem.deleted_at) {
-      const delFull = state.fmt.dayMonYear.format(new Date(deletedItem.deleted_at)) + ', ' + state.fmt.timeSec.format(new Date(deletedItem.deleted_at)).replace(/\./g, ':');
-      auditRows.push(el('div', { class: 'msg-audit-row del', title: delFull },
-        el('span', { class: 'msg-audit-lbl' }, 'Dihapus:'),
-        el('span', { class: 'msg-audit-val' }, msgTime(deletedItem.deleted_at))
-      ));
-    }
-    auditEl = el('div', { class: 'msg-audit' }, ...auditRows);
+  let timeEls = [];
+  if (deleted && deletedItem && deletedItem.deleted_at) {
+    const origFull = state.fmt.dayMonYear.format(new Date(last.sent_at)) + ', ' + state.fmt.timeSec.format(new Date(last.sent_at)).replace(/\./g, ':');
+    const delFull = state.fmt.dayMonYear.format(new Date(deletedItem.deleted_at)) + ', ' + state.fmt.timeSec.format(new Date(deletedItem.deleted_at)).replace(/\./g, ':');
+    timeEls = [
+      el('span', { class: 'time', title: origFull },
+        el('span', { class: 'original-lbl' }, 'original'),
+        msgTime(last.sent_at), statusTick(last)),
+      el('span', { class: 'time', title: delFull },
+        el('span', { class: 'deleted-lbl' }, 'dihapus'),
+        msgTime(deletedItem.deleted_at)),
+    ];
+  } else {
+    timeEls = [
+      el('span', {
+        class: 'time',
+        title: state.fmt.dayMonYear.format(new Date(last.sent_at)) + ', ' + state.fmt.timeSec.format(new Date(last.sent_at)).replace(/\./g, ':'),
+      }, edited ? el('span', { class: 'edited-lbl' }, 'diedit') : null,
+         msgTime(last.sent_at), statusTick(last)),
+    ];
   }
 
-  return { whoEl, tks, hasTicket: tickets.length > 0, hasEnd: endList.length > 0, deleted, timeEl, auditEl };
+  return { whoEl, tks, hasTicket: tickets.length > 0, hasEnd: endList.length > 0, deleted, timeEls };
 }
 
 function buildMsgRow(items, first, bubble, extraAttrs = {}) {
@@ -2016,10 +2003,11 @@ function bubbleActions(target) {
   );
 }
 
-function makeBubble(m, bodyText, metaTimeEl, isOriginal = false, whoEl = null, tks = [], quote = null, media = null, contact = null, label = null) {
+function makeBubble(m, bodyText, metaTimeEls, isOriginal = false, whoEl = null, tks = [], quote = null, media = null, contact = null, label = null) {
   const hl = state.msgHighlight;
   const deleted = !isOriginal && !!m.deleted_at;
-  const visual = !isOriginal && media && m.media && m.media.status === 'ok' && (m.media.kind === 'image' || m.media.kind === 'video') && !bodyText && !quote;
+  const visual = !isOriginal && media && m.media && m.media.status === 'ok' && (m.media.kind === 'image' || m.media.kind === 'video') && !bodyText && !quote && !deleted;
+  const timeNodes = Array.isArray(metaTimeEls) ? metaTimeEls : (metaTimeEls ? [metaTimeEls] : []);
   return el('div', {
     class: 'msg ' + (m.from_me ? 'out' : 'in') + (m.ctx ? ' ctx' : '') + (isUnreadMsg(m) ? ' unread' : '') + (deleted ? ' deleted' : '') + (isOriginal ? ' is-original' : '') + (media ? ' has-media' : '') + (visual ? ' media-only' : ''),
     oncontextmenu: (e) => {
@@ -2037,7 +2025,7 @@ function makeBubble(m, bodyText, metaTimeEl, isOriginal = false, whoEl = null, t
     label ? el('span', { class: 'kind' }, '[' + label.toLowerCase() + ']') : null,
     !contact && bodyText ? el('span', { class: 'body' }, renderBodyText(bodyText, hl, m.mentions)) : null,
     reactionsNode(m),
-    metaTimeEl,
+    ...timeNodes,
   );
 }
 
@@ -2049,7 +2037,7 @@ function renderMsg(m, first) {
   const label = !media && !contact ? (TYPE_LABEL[m.type] || (m.type !== 'text' ? m.type : null)) : null;
   const { whoEl, tks, hasTicket, hasEnd, deleted } = bubbleMeta([m], first);
 
-  const hasEditHistory = !!(m.edited_at && m.original_body && m.original_body !== m.body);
+  const hasEditHistory = !deleted && !!(m.edited_at && m.original_body && m.original_body !== m.body);
 
   if (hasEditHistory) {
     const origTimeEl = el('span', {
@@ -2057,46 +2045,43 @@ function renderMsg(m, first) {
       title: 'Waktu pesan asli: ' + state.fmt.dayMonYear.format(new Date(m.sent_at)) + ', ' + state.fmt.timeSec.format(new Date(m.sent_at)).replace(/\./g, ':'),
     }, el('span', { class: 'original-lbl' }, 'original'), msgTime(m.sent_at));
 
-    const origBubble = makeBubble(m, m.original_body, origTimeEl, true, whoEl, tks, quote, media, contact, label);
+    const origBubble = makeBubble(m, m.original_body, [origTimeEl], true, whoEl, tks, quote, media, contact, label);
 
     const editTimeEl = el('span', {
       class: 'time',
       title: 'Diedit pada: ' + state.fmt.dayMonYear.format(new Date(m.edited_at)) + ', ' + state.fmt.timeSec.format(new Date(m.edited_at)).replace(/\./g, ':'),
-    }, deleted ? el('span', { class: 'deleted-lbl' }, 'dihapus') : null,
-       el('span', { class: 'edited-lbl' }, 'diedit'),
+    }, el('span', { class: 'edited-lbl' }, 'diedit'),
        msgTime(m.edited_at), statusTick(m));
 
-    const editBubble = makeBubble(m, m.body, editTimeEl, false, null, [], null, null, null, null);
+    const editBubble = makeBubble(m, m.body, [editTimeEl], false, null, [], null, null, null, null);
 
     const stack = el('div', { class: 'msg-stack' }, origBubble, editBubble);
     return buildMsgRow([m], first, stack, { 'data-id': m.id });
   }
 
-  const timeEl = el('span', {
-    class: 'time',
-    title: state.fmt.dayMonYear.format(new Date(m.sent_at)) + ', ' + state.fmt.timeSec.format(new Date(m.sent_at)).replace(/\./g, ':'),
-  }, deleted ? el('span', { class: 'deleted-lbl' }, 'dihapus') : null,
-     m.edited_at ? el('span', { class: 'edited-lbl' }, 'diedit') : null,
-     msgTime(m.edited_at || m.sent_at), statusTick(m));
-
-  let auditEl = null;
+  let timeEls = [];
   if (deleted && m.deleted_at) {
-    const sentLabel = m.from_me ? 'Dikirim' : 'Diterima';
-    const sentFull = state.fmt.dayMonYear.format(new Date(m.sent_at)) + ', ' + state.fmt.timeSec.format(new Date(m.sent_at)).replace(/\./g, ':');
+    const origFull = state.fmt.dayMonYear.format(new Date(m.sent_at)) + ', ' + state.fmt.timeSec.format(new Date(m.sent_at)).replace(/\./g, ':');
     const delFull = state.fmt.dayMonYear.format(new Date(m.deleted_at)) + ', ' + state.fmt.timeSec.format(new Date(m.deleted_at)).replace(/\./g, ':');
-    auditEl = el('div', { class: 'msg-audit' },
-      el('div', { class: 'msg-audit-row sent', title: sentFull },
-        el('span', { class: 'msg-audit-lbl' }, sentLabel + ':'),
-        el('span', { class: 'msg-audit-val' }, msgTime(m.sent_at))
-      ),
-      el('div', { class: 'msg-audit-row del', title: delFull },
-        el('span', { class: 'msg-audit-lbl' }, 'Dihapus:'),
-        el('span', { class: 'msg-audit-val' }, msgTime(m.deleted_at))
-      )
-    );
+    timeEls = [
+      el('span', { class: 'time', title: origFull },
+        el('span', { class: 'original-lbl' }, 'original'),
+        msgTime(m.sent_at), statusTick(m)),
+      el('span', { class: 'time', title: delFull },
+        el('span', { class: 'deleted-lbl' }, 'dihapus'),
+        msgTime(m.deleted_at)),
+    ];
+  } else {
+    timeEls = [
+      el('span', {
+        class: 'time',
+        title: state.fmt.dayMonYear.format(new Date(m.sent_at)) + ', ' + state.fmt.timeSec.format(new Date(m.sent_at)).replace(/\./g, ':'),
+      }, m.edited_at ? el('span', { class: 'edited-lbl' }, 'diedit') : null,
+         msgTime(m.edited_at || m.sent_at), statusTick(m)),
+    ];
   }
 
-  const visual = media && m.media.status === 'ok' && (m.media.kind === 'image' || m.media.kind === 'video') && !m.body && !quote && !auditEl;
+  const visual = media && m.media.status === 'ok' && (m.media.kind === 'image' || m.media.kind === 'video') && !m.body && !quote && !deleted;
   const bubble = el('div', {
     class: 'msg ' + (m.from_me ? 'out' : 'in') + (m.ctx ? ' ctx' : '') + (isUnreadMsg(m) ? ' unread' : '') + (deleted ? ' deleted' : '') + (media ? ' has-media' : '') + (visual ? ' media-only' : '') + (hasTicket ? ' has-ticket' : '') + (hasEnd ? ' end-msg' : ''),
     oncontextmenu: (e) => {
@@ -2113,9 +2098,8 @@ function renderMsg(m, first) {
     contact,
     label ? el('span', { class: 'kind' }, '[' + label.toLowerCase() + ']') : null,
     !contact && m.body ? el('span', { class: 'body' }, renderBodyText(m.body, hl, m.mentions)) : null,
-    auditEl,
     reactionsNode(m),
-    timeEl,
+    ...timeEls,
   );
   return buildMsgRow([m], first, bubble, { 'data-id': m.id });
 }
@@ -2124,7 +2108,7 @@ function renderAlbum(items, first) {
   const m0 = items[0];
   const hl = state.msgHighlight;
   const quote = quoteNode(m0, hl);
-  const { whoEl, tks, hasTicket, hasEnd, deleted, timeEl, auditEl } = bubbleMeta(items, first);
+  const { whoEl, tks, hasTicket, hasEnd, deleted, timeEls } = bubbleMeta(items, first);
   const cells = items.map((m) => {
     const media = mediaNode(m, stickIfPinned, hl);
     const label = TYPE_LABEL[m.type] || m.type;
@@ -2136,7 +2120,7 @@ function renderAlbum(items, first) {
   const grid = el('div', { class: 'album-grid' + (items.length === 3 ? ' n3' : '') }, ...cells);
   const ctxOnly = items.every((m) => m.ctx);
   const bubble = el('div', {
-    class: 'msg ' + (m0.from_me ? 'out' : 'in') + (ctxOnly ? ' ctx' : '') + (items.some(isUnreadMsg) ? ' unread' : '') + (deleted ? ' deleted' : '') + ' has-media has-album' + (!captionText && !quote && !auditEl ? ' media-only' : '') + (hasTicket ? ' has-ticket' : '') + (hasEnd ? ' end-msg' : ''),
+    class: 'msg ' + (m0.from_me ? 'out' : 'in') + (ctxOnly ? ' ctx' : '') + (items.some(isUnreadMsg) ? ' unread' : '') + (deleted ? ' deleted' : '') + ' has-media has-album' + (!captionText && !quote && !deleted ? ' media-only' : '') + (hasTicket ? ' has-ticket' : '') + (hasEnd ? ' end-msg' : ''),
     oncontextmenu: (e) => {
       if (isNOC() || state.selectMode || e.target.closest('a, video, audio')) return;
       e.preventDefault();
@@ -2149,9 +2133,8 @@ function renderAlbum(items, first) {
     quote,
     grid,
     captionText ? el('span', { class: 'body' }, highlightText(captionText, hl)) : null,
-    auditEl,
     reactionsNode(m0),
-    timeEl,
+    ...timeEls,
   );
   return buildMsgRow(items, first, bubble, {
     'data-album-id': m0.album_id,
