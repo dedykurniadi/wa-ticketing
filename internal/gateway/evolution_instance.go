@@ -236,6 +236,7 @@ func (e *Evolution) ConfigureWebhook(ctx context.Context, name, webhookURL, webh
 			"events": []string{
 				"MESSAGES_UPSERT",
 				"MESSAGES_UPDATE",
+				"MESSAGES_DELETE",
 				"CHATS_UPDATE",
 				"GROUPS_UPSERT",
 				"GROUP_UPDATE",
