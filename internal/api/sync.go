@@ -18,6 +18,7 @@ const (
 	maxPicturesPerRun    = 100
 	defaultMessageWindow = 72 * time.Hour
 	defaultMessagePages  = 20
+	maxGroupInfoPerRun   = 10 // panggilan findGroupInfos (ke server WA) per putaran
 )
 
 // SyncStore adalah bagian store yang dipakai Syncer.
@@ -60,6 +61,14 @@ type Syncer struct {
 	MessageWindow time.Duration // mundur berapa lama untuk catch-up pesan; default 72 jam
 	MessagePages  int           // maks halaman findMessages per putaran; default 20
 
+	// MinInterval: jarak minimum antar sinkron penuh yang dipicu Trigger (webhook); 0 = tanpa batas.
+	// Trigger yang datang lebih cepat ditunda, bukan dibuang. Start() (awal, berkala, manual) tidak dibatasi.
+	MinInterval time.Duration
+	// StartDelay: jeda sinkron pertama di Loop setelah start; default 5 detik.
+	StartDelay time.Duration
+	// GroupPause: jeda antar panggilan findGroupInfos agar tidak beruntun ke server WA; 0 = tanpa jeda.
+	GroupPause time.Duration
+
 	// FetchImage mengunduh foto profil dari URL (nil = foto profil tidak diunduh).
 	FetchImage func(ctx context.Context, url string) (mime string, data []byte, err error)
 
@@ -71,6 +80,7 @@ type Syncer struct {
 	status  SyncStatus
 	pending bool
 	timer   *time.Timer
+	lastRun time.Time // kapan sinkron penuh terakhir dimulai
 
 	// Sinkron status baca dari HP (lihat sync_read.go).
 	readMu      sync.Mutex
@@ -112,6 +122,7 @@ func (s *Syncer) Start() bool {
 		return false
 	}
 	s.status.Running = true
+	s.lastRun = time.Now()
 	s.mu.Unlock()
 	go s.loop()
 	return true
@@ -130,6 +141,11 @@ func (s *Syncer) Trigger() {
 	defer s.mu.Unlock()
 	if s.timer != nil {
 		return
+	}
+	if s.MinInterval > 0 && !s.lastRun.IsZero() {
+		if wait := time.Until(s.lastRun.Add(s.MinInterval)); wait > d {
+			d = wait
+		}
 	}
 	s.timer = time.AfterFunc(d, func() {
 		s.mu.Lock()
@@ -150,8 +166,12 @@ func (s *Syncer) Loop(ctx context.Context, every time.Duration) {
 		s.pending = false
 		s.mu.Unlock()
 	}
+	delay := s.StartDelay
+	if delay <= 0 {
+		delay = 5 * time.Second
+	}
 	select {
-	case <-time.After(5 * time.Second):
+	case <-time.After(delay):
 	case <-ctx.Done():
 		cleanup()
 		return
@@ -248,12 +268,18 @@ func (s *Syncer) runOnce() {
 	}
 
 	// Lengkapi detail per grup untuk grup di DB (mis. hasil restore) yang belum tersinkron atau terlewat di fetchAllGroups.
-	if need, nerr := s.Store.GroupJIDsNeedingSync(ctx, 30); nerr != nil {
+	if need, nerr := s.Store.GroupJIDsNeedingSync(ctx, maxGroupInfoPerRun); nerr != nil {
 		errs = append(errs, fmt.Errorf("daftar grup: %w", nerr))
 	} else {
 		for _, gjid := range need {
 			if syncedGroups[gjid] || ctx.Err() != nil {
 				continue
+			}
+			if s.GroupPause > 0 {
+				select {
+				case <-time.After(s.GroupPause):
+				case <-ctx.Done():
+				}
 			}
 			dctx, dcancel := context.WithTimeout(ctx, 10*time.Second)
 			grp, gerr := s.Gateway.FetchGroupInfo(dctx, gjid)

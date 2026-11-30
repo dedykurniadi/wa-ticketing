@@ -267,3 +267,22 @@ func TestSyncPictures(t *testing.T) {
 	}
 }
 
+
+func TestSyncerTriggerRespectsMinInterval(t *testing.T) {
+	gw := &syncGW{}
+	s := &Syncer{Gateway: gw, Store: &syncStoreFake{}, Debounce: 10 * time.Millisecond, MinInterval: 300 * time.Millisecond}
+	if !s.Start() {
+		t.Fatal("Start harus berhasil")
+	}
+	waitIdle(t, s)
+	s.Trigger()
+	time.Sleep(120 * time.Millisecond)
+	if n := gw.calls.Load(); n != 1 {
+		t.Fatalf("Trigger dalam MinInterval harus ditunda, panggilan=%d", n)
+	}
+	time.Sleep(350 * time.Millisecond)
+	waitIdle(t, s)
+	if n := gw.calls.Load(); n != 2 {
+		t.Fatalf("Trigger tertunda harus jalan setelah MinInterval, panggilan=%d", n)
+	}
+}
