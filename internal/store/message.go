@@ -336,6 +336,13 @@ func markMessageDeletedTx(ctx context.Context, tx pgx.Tx, chatID int64, targetWA
 		WHERE chat_id = $1 AND wa_message_id = $2 AND deleted_at IS NULL
 		RETURNING id`, chatID, targetWAID, deletedAt).Scan(&targetID)
 	if errors.Is(err, pgx.ErrNoRows) {
+		err = tx.QueryRow(ctx, `
+			UPDATE messages
+			SET deleted_at = COALESCE(deleted_at, $2)
+			WHERE wa_message_id = $1 AND deleted_at IS NULL
+			RETURNING id`, targetWAID, deletedAt).Scan(&targetID)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, false, nil
 	}
 	if err != nil {
@@ -368,6 +375,13 @@ func (s *Store) MarkMessageDeleted(ctx context.Context, chatJID, waMessageID str
 			  AND m.wa_message_id = $2
 			  AND m.deleted_at IS NULL
 			RETURNING m.chat_id, m.id`, chatJID, waMessageID, deletedAt).Scan(&chatID, &messageID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = s.Pool.QueryRow(ctx, `
+				UPDATE messages
+				SET deleted_at = COALESCE(deleted_at, $2)
+				WHERE wa_message_id = $1 AND deleted_at IS NULL
+				RETURNING chat_id, id`, waMessageID, deletedAt).Scan(&chatID, &messageID)
+		}
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, 0, false, nil

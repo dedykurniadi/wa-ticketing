@@ -140,6 +140,8 @@ func (e *Evolution) ParseWebhook(body []byte) (*Event, error) {
 				if !u.FromMe && u.Status >= 3 && u.ChatJID != "" {
 					ev.ReadChats = append(ev.ReadChats, u.ChatJID)
 				}
+			} else if del, ok := parseDeleteFromUpdate(raw); ok {
+				ev.Deletes = append(ev.Deletes, del)
 			}
 		}
 	case "messages.delete":
@@ -268,11 +270,13 @@ type deletePayload struct {
 	ID               string                     `json:"id"`
 	RemoteJID        string                     `json:"remoteJid"`
 	RemoteJIDAlt     string                     `json:"remoteJidAlt"`
+	SenderPN         string                     `json:"senderPn"`
 	MessageTimestamp flexInt                    `json:"messageTimestamp"`
 	Key              struct {
 		ID           string `json:"id"`
 		RemoteJID    string `json:"remoteJid"`
 		RemoteJIDAlt string `json:"remoteJidAlt"`
+		SenderPN     string `json:"senderPn"`
 	} `json:"key"`
 	Message map[string]json.RawMessage `json:"message"`
 }
@@ -303,12 +307,23 @@ func parseDeleteEvent(raw json.RawMessage) (MessageDelete, bool) {
 		return MessageDelete{}, false
 	}
 	jid := preferPhoneJID(d.Key.RemoteJID, d.Key.RemoteJIDAlt)
+	if jid == "" || strings.HasSuffix(jid, "@lid") {
+		if phone := preferPhoneJID(jid, d.Key.SenderPN); phone != "" {
+			jid = phone
+		}
+	}
 	if jid == "" {
 		jid = preferPhoneJID(d.RemoteJID, d.RemoteJIDAlt)
+	}
+	if jid == "" || strings.HasSuffix(jid, "@lid") {
+		if phone := preferPhoneJID(jid, d.SenderPN); phone != "" {
+			jid = phone
+		}
 	}
 	if jid == "" {
 		jid = protoRemoteJID
 	}
+	jid = CleanJID(jid)
 	if jid != "" {
 		if _, ok := classifyJID(jid); !ok {
 			return MessageDelete{}, false
@@ -318,6 +333,69 @@ func parseDeleteEvent(raw json.RawMessage) (MessageDelete, bool) {
 		ChatJID:    jid,
 		TargetWAID: targetID,
 		DeletedAt:  toTime(int64(d.MessageTimestamp)),
+	}, true
+}
+
+type updateDeletePayload struct {
+	Key struct {
+		ID           string `json:"id"`
+		RemoteJID    string `json:"remoteJid"`
+		RemoteJIDAlt string `json:"remoteJidAlt"`
+		SenderPN     string `json:"senderPn"`
+	} `json:"key"`
+	Update struct {
+		MessageStubType flexInt                    `json:"messageStubType"`
+		Status          string                     `json:"status"`
+		Message         map[string]json.RawMessage `json:"message"`
+		Key             struct {
+			ID        string `json:"id"`
+			RemoteJID string `json:"remoteJid"`
+			SenderPN  string `json:"senderPn"`
+		} `json:"key"`
+	} `json:"update"`
+}
+
+func parseDeleteFromUpdate(raw json.RawMessage) (MessageDelete, bool) {
+	var d updateDeletePayload
+	if err := json.Unmarshal(raw, &d); err != nil {
+		return MessageDelete{}, false
+	}
+	// WAMessageStubType.REVOKE = 1
+	isRevoke := int64(d.Update.MessageStubType) == 1 || strings.EqualFold(d.Update.Status, "DELETED")
+	if !isRevoke {
+		var rawCheck struct {
+			Update map[string]json.RawMessage `json:"update"`
+		}
+		if json.Unmarshal(raw, &rawCheck) == nil && rawCheck.Update != nil {
+			if mRaw, ok := rawCheck.Update["message"]; ok && string(mRaw) == "null" {
+				if _, hasStatus := rawCheck.Update["status"]; !hasStatus {
+					isRevoke = true
+				}
+			}
+		}
+	}
+	if !isRevoke {
+		return MessageDelete{}, false
+	}
+	targetID := d.Key.ID
+	if targetID == "" {
+		targetID = d.Update.Key.ID
+	}
+	if targetID == "" {
+		return MessageDelete{}, false
+	}
+	jid := preferPhoneJID(d.Key.RemoteJID, d.Key.SenderPN)
+	if jid == "" {
+		jid = preferPhoneJID(d.Key.RemoteJID, d.Key.RemoteJIDAlt)
+	}
+	if jid == "" {
+		jid = preferPhoneJID(d.Update.Key.RemoteJID, d.Update.Key.SenderPN)
+	}
+	jid = CleanJID(jid)
+	return MessageDelete{
+		ChatJID:    jid,
+		TargetWAID: targetID,
+		DeletedAt:  time.Now().UTC(),
 	}, true
 }
 
