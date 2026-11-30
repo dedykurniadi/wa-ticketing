@@ -1494,7 +1494,7 @@ function chatMessagesEndpoint() {
 }
 
 function isUnreadMsg(m) {
-  return !state.roTicket && !isNOC() && !m.from_me && !m.ctx && m.id > (state.curWAReadID || 0);
+  return !state.roTicket && !isNOC() && !m.from_me && !m.ctx && !m.deleted_at && m.id > (state.curWAReadID || 0);
 }
 
 function advanceWAReadID(candidate) {
@@ -4223,7 +4223,7 @@ $('#a-close').addEventListener('click', () => $('#adlg').close());
 // ---------- realtime (WebSocket) ----------
 function handleRealtimeEvent(ev) {
   if (ev.type === 'message' || ev.type === 'chats' || ev.type === 'updated') refreshChatsSoon();
-  if ((ev.type === 'chats' || ev.type === 'updated') && state.cur && ev.chat_id === state.cur.id && state.msgs.some(isUnreadMsg)) syncWAReadState();
+  if ((ev.type === 'chats' || ev.type === 'updated') && state.cur && ev.chat_id === state.cur.id) syncWAReadState();
   if (ev.type === 'message' && state.cur && ev.chat_id === state.cur.id) appendNew();
   if (ev.type === 'media' && state.cur && ev.chat_id === state.cur.id) patchMessage(ev.message_id);
   if (ev.type === 'updated' && state.cur && ev.chat_id === state.cur.id) {

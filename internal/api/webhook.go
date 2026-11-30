@@ -143,6 +143,9 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if h.OnUpdated != nil {
 				h.OnUpdated(chatID, msgID)
 			}
+			if h.OnChatRead != nil {
+				h.OnChatRead(chatID)
+			}
 		}
 	}
 	for _, jid := range ev.ReadChats {

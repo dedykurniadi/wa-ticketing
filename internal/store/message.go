@@ -348,7 +348,72 @@ func markMessageDeletedTx(ctx context.Context, tx pgx.Tx, chatID int64, targetWA
 	if err != nil {
 		return 0, false, fmt.Errorf("tandai pesan dihapus: %w", err)
 	}
+	if chatID > 0 {
+		advanceReadIfNoActiveUnreadTx(ctx, tx, chatID)
+	}
 	return targetID, true, nil
+}
+
+func advanceReadIfNoActiveUnreadTx(ctx context.Context, tx pgx.Tx, chatID int64) {
+	_, _ = tx.Exec(ctx, `
+		WITH active_unread AS (
+			SELECT min(id) AS first_unread
+			FROM messages
+			WHERE chat_id = $1 AND NOT from_me AND deleted_at IS NULL
+			  AND id > (SELECT wa_read_id FROM chats WHERE id = $1)
+		),
+		latest_msg AS (
+			SELECT COALESCE(max(id), 0) AS max_id
+			FROM messages
+			WHERE chat_id = $1
+		)
+		UPDATE chats
+		SET wa_read_id = CASE
+		        WHEN (SELECT first_unread FROM active_unread) IS NULL
+		        THEN (SELECT max_id FROM latest_msg)
+		        ELSE wa_read_id
+		    END,
+		    shared_read_id = CASE
+		        WHEN (SELECT first_unread FROM active_unread) IS NULL
+		        THEN (SELECT max_id FROM latest_msg)
+		        ELSE shared_read_id
+		    END,
+		    marked_unread = CASE
+		        WHEN (SELECT first_unread FROM active_unread) IS NULL THEN false
+		        ELSE marked_unread
+		    END
+		WHERE id = $1 AND (SELECT first_unread FROM active_unread) IS NULL`, chatID)
+}
+
+func (s *Store) AdvanceReadIfNoActiveUnread(ctx context.Context, chatID int64) {
+	_, _ = s.Pool.Exec(ctx, `
+		WITH active_unread AS (
+			SELECT min(id) AS first_unread
+			FROM messages
+			WHERE chat_id = $1 AND NOT from_me AND deleted_at IS NULL
+			  AND id > (SELECT wa_read_id FROM chats WHERE id = $1)
+		),
+		latest_msg AS (
+			SELECT COALESCE(max(id), 0) AS max_id
+			FROM messages
+			WHERE chat_id = $1
+		)
+		UPDATE chats
+		SET wa_read_id = CASE
+		        WHEN (SELECT first_unread FROM active_unread) IS NULL
+		        THEN (SELECT max_id FROM latest_msg)
+		        ELSE wa_read_id
+		    END,
+		    shared_read_id = CASE
+		        WHEN (SELECT first_unread FROM active_unread) IS NULL
+		        THEN (SELECT max_id FROM latest_msg)
+		        ELSE shared_read_id
+		    END,
+		    marked_unread = CASE
+		        WHEN (SELECT first_unread FROM active_unread) IS NULL THEN false
+		        ELSE marked_unread
+		    END
+		WHERE id = $1 AND (SELECT first_unread FROM active_unread) IS NULL`, chatID)
 }
 
 // MarkMessageDeleted menandai pesan yang dihapus di WhatsApp tanpa menghapus isi pesannya.
@@ -388,6 +453,9 @@ func (s *Store) MarkMessageDeleted(ctx context.Context, chatJID, waMessageID str
 	}
 	if err != nil {
 		return 0, 0, false, fmt.Errorf("tandai pesan dihapus: %w", err)
+	}
+	if chatID > 0 {
+		s.AdvanceReadIfNoActiveUnread(ctx, chatID)
 	}
 	return chatID, messageID, true, nil
 }
