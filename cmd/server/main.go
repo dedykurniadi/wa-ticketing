@@ -97,6 +97,7 @@ func run(log *slog.Logger) error {
 	}
 
 	gw := gateway.NewEvolution(cfg.EvolutionBaseURL, cfg.EvolutionAPIKey, cfg.EvolutionInstance)
+	gw.SetSelfJIDs(cfg.SelfJIDs)
 	hub := realtime.NewHub()
 
 	namer := &api.GroupNamer{

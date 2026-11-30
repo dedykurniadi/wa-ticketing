@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -1001,5 +1002,51 @@ func TestFetchChatsLastMessageStatus(t *testing.T) {
 		if c.UnreadCount != 0 {
 			t.Errorf("UnreadCount = %d, ingin 0", c.UnreadCount)
 		}
+	}
+}
+
+// Payload nyata: grup @lid, pesan dikirim dari HP akun PERSONAL tapi Evolution memberi fromMe=false.
+const selfGroupPayload = `{
+	"event": "messages.upsert", "instance": "%s", "sender": "%s",
+	"data": {
+		"key": {"remoteJid": "120363430680068980@g.us", "fromMe": false, "id": "3BE67EAD056B143A2FEE", "participant": "257646514942081@lid"},
+		"pushName": "Dedy K.", "status": "DELIVERY_ACK",
+		"message": {"conversation": "test wati2"}, "messageType": "conversation", "messageTimestamp": 1796029379
+	}}`
+
+func TestGroupSelfMessageFromMeFalseBecomesOutgoing(t *testing.T) {
+	ev := NewEvolution("", "", "")
+	ev.SetSelfJIDs([]string{"257646514942081:5@lid"})
+	got, err := ev.ParseWebhook([]byte(fmt.Sprintf(selfGroupPayload, "PERSONAL", "6281268101787@s.whatsapp.net")))
+	if err != nil || len(got.Messages) != 1 {
+		t.Fatalf("err=%v ev=%+v", err, got)
+	}
+	m := got.Messages[0]
+	if !m.FromMe || m.SenderJID != "" || m.SenderName != "" {
+		t.Errorf("harus pesan keluar tanpa pengirim: %+v", m)
+	}
+}
+
+func TestGroupOtherAccountMessageStaysIncoming(t *testing.T) {
+	// instance bisnis: peserta (LID akun personal) bukan akun sendiri -> tetap masuk
+	ev := NewEvolution("", "", "")
+	ev.SetSelfJIDs([]string{"148168167670005@lid"})
+	got, err := ev.ParseWebhook([]byte(fmt.Sprintf(selfGroupPayload, "bussiness", "62817722779@s.whatsapp.net")))
+	if err != nil || len(got.Messages) != 1 {
+		t.Fatalf("err=%v ev=%+v", err, got)
+	}
+	m := got.Messages[0]
+	if m.FromMe || m.SenderJID != "257646514942081@lid" || m.SenderName != "Dedy K." {
+		t.Errorf("harus tetap pesan masuk: %+v", m)
+	}
+}
+
+func TestGroupSelfMatchesOwnerPNFromEnvelope(t *testing.T) {
+	payload := strings.Replace(fmt.Sprintf(selfGroupPayload, "PERSONAL", "6281268101787@s.whatsapp.net"),
+		`"participant": "257646514942081@lid"`,
+		`"participant": "257646514942081@lid", "participantPn": "6281268101787@s.whatsapp.net"`, 1)
+	got, err := NewEvolution("", "", "").ParseWebhook([]byte(payload))
+	if err != nil || len(got.Messages) != 1 || !got.Messages[0].FromMe {
+		t.Fatalf("nomor pemilik dari envelope harus dikenali: err=%v %+v", err, got)
 	}
 }
