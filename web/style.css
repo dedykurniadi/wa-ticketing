@@ -873,7 +873,6 @@ li.off { opacity: .55; }
 #svc-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; min-width: 0; }
 #svc-link { border: 0; background: none; color: var(--accent-dark); padding: 2px 6px; font-size: 13px; font-weight: 500; white-space: nowrap; border-radius: 6px; }
 #svc-link:hover { background: var(--hover); text-decoration: underline; }
-#svc-bar #filter-btn { margin-left: auto; flex: none; width: 32px; height: 32px; padding: 5px; }
 .svc-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--chip-on); color: var(--chip-on-text); border-radius: 14px; padding: 3px 4px 3px 10px; font-size: 13px; cursor: pointer; max-width: 100%; }
 .svc-chip b { font-weight: 600; }
 .svc-chip button { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 15px; line-height: 1; padding: 0 6px; }
