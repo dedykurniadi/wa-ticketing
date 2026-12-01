@@ -203,7 +203,12 @@ func (s *Store) ListContacts(ctx context.Context, q string, limit, offset int) (
 		SELECT jid, COALESCE(phone, ''), COALESCE(NULLIF(name, ''), NULLIF(push_name, ''), ''), COALESCE(picture_url, '')
 		FROM contacts
 		WHERE ($1 = '' OR name ILIKE '%' || $1 || '%' OR push_name ILIKE '%' || $1 || '%'
-		       OR phone ILIKE '%' || $1 || '%' OR jid ILIKE '%' || $1 || '%')
+		       OR phone ILIKE '%' || $1 || '%' OR jid ILIKE '%' || $1 || '%'
+		       OR EXISTS (SELECT 1 FROM jid_aliases sa WHERE sa.phone_jid = contacts.jid AND sa.lid_jid ILIKE '%' || $1 || '%'))
+		  -- kontak @lid yang sudah punya kontak nomor telepon (lewat jid_aliases) disembunyikan agar tidak ganda
+		  AND NOT EXISTS (
+		      SELECT 1 FROM jid_aliases ja JOIN contacts p ON p.jid = ja.phone_jid
+		      WHERE ja.lid_jid = contacts.jid)
 		ORDER BY lower(COALESCE(NULLIF(name, ''), NULLIF(push_name, ''), jid)), jid
 		LIMIT $2 OFFSET $3`, likeEscaper.Replace(strings.TrimSpace(q)), limit, offset)
 	if err != nil {
