@@ -43,7 +43,7 @@ func (s *Store) SystemStats(ctx context.Context, date, tz string) (*model.System
 		       count(m.id) FILTER (WHERE NOT m.from_me),
 		       count(m.id) FILTER (WHERE m.from_me AND m.agent_id IS NOT NULL),
 		       count(m.id) FILTER (WHERE m.from_me AND m.agent_id IS NULL),
-		       count(m.id) FILTER (WHERE m.type <> 'text'),
+		       count(m.id) FILTER (WHERE m.msg_type <> 'text'),
 		       count(m.id) FILTER (WHERE m.edited_at IS NOT NULL),
 		       count(m.id) FILTER (WHERE m.deleted_at IS NOT NULL),
 		       count(DISTINCT m.chat_id),
