@@ -308,6 +308,7 @@ button.older { align-self: center; background: var(--pill); border-radius: 8px; 
 .msg.ctx { opacity: .55; }
 .who { font-size: 12.8px; font-weight: 500; margin-bottom: 1px; white-space: normal; }
 .who.agent { color: var(--chip-on-text); }
+.who.via-app { color: var(--muted, #667781); font-weight: 400; font-style: italic; }
 .body { white-space: pre-wrap; }
 .mention { font-weight: 500; color: var(--chip-on-text); }
 .quote {
