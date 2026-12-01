@@ -295,6 +295,8 @@ function clearWSTimers() {
 }
 
 function showLogin() {
+  notifySnap = null; // keluar/ganti akun: baseline notifikasi diulang
+  if (BASE_TITLE) document.title = BASE_TITLE;
   clearWSTimers();
   hideWSStatus();
   document.querySelectorAll('dialog[open]').forEach((d) => {
@@ -4204,8 +4206,103 @@ $('#a-copy').addEventListener('click', async () => {
 $('#a-close').addEventListener('click', () => $('#adlg').close());
 
 // ---------- realtime (WebSocket) ----------
+// ---------- notifikasi pesan masuk (suara, desktop, badge judul tab) ----------
+// Seperti WA Web: berjalan selama tab WATI terbuka (boleh di latar belakang).
+var BASE_TITLE = document.title; // var: dipakai showLogin yang bisa terpanggil sebelum baris ini dieksekusi
+const notifyPref = {
+  get sound() { try { return localStorage.getItem('wa_pref_sound') !== '0'; } catch { return true; } },
+  set sound(v) { try { localStorage.setItem('wa_pref_sound', v ? '1' : '0'); } catch { /* abaikan */ } },
+  get desktop() { try { return localStorage.getItem('wa_pref_desktop') === '1'; } catch { return false; } },
+  set desktop(v) { try { localStorage.setItem('wa_pref_desktop', v ? '1' : '0'); } catch { /* abaikan */ } },
+};
+var notifySnap = null; // Map chat.id -> last_message_at; null = belum ada baseline (tanpa notifikasi)
+let notifyTimer = null;
+let audioCtx = null;
+
+function playBeep() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    const t0 = audioCtx.currentTime;
+    [[880, 0], [1175, 0.12]].forEach(([f, d]) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + d);
+      g.gain.exponentialRampToValueAtTime(0.18, t0 + d + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.2);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(t0 + d); o.stop(t0 + d + 0.22);
+    });
+  } catch { /* autoplay diblokir sebelum ada interaksi; abaikan */ }
+}
+// Browser baru mengizinkan suara setelah ada interaksi pengguna.
+document.addEventListener('click', () => {
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume().catch(() => {}); } catch { /* abaikan */ }
+}, { once: true });
+
+function updateTitleBadge(chats) {
+  const n = chats.filter((c) => !c.is_muted && !c.is_archived).reduce((a, c) => a + (c.wa_unread || 0), 0);
+  document.title = n > 0 ? `(${n > 99 ? '99+' : n}) ${BASE_TITLE}` : BASE_TITLE;
+}
+
+async function checkIncomingNotify() {
+  if (isNOC()) return;
+  let data;
+  try { data = await api('/api/chats?limit=50'); } catch { return; }
+  const chats = data.chats || [];
+  updateTitleBadge(chats);
+  const prev = notifySnap;
+  notifySnap = new Map(chats.map((c) => [c.id, c.last_message_at || '']));
+  if (!prev) return; // pemuatan pertama = baseline
+
+  const fresh = chats.filter((c) => {
+    const before = prev.get(c.id);
+    const isNew = before === undefined ? !!c.last_message_at : (c.last_message_at || '') > before;
+    return isNew && !c.last_from_me && !c.is_muted && !c.is_archived;
+  });
+  if (!fresh.length) return;
+  const focused = document.hasFocus() && !document.hidden;
+  const relevant = fresh.filter((c) => !(focused && state.cur && state.cur.id === c.id));
+  if (!relevant.length) return;
+
+  if (notifyPref.sound) playBeep();
+  if (notifyPref.desktop && !focused && 'Notification' in window && Notification.permission === 'granted') {
+    relevant.slice(0, 3).forEach((c) => {
+      try {
+        const n = new Notification(chatTitle(c), { body: previewText(c) || 'Pesan baru', tag: 'chat-' + c.id, icon: '/logo.png' });
+        n.onclick = () => { window.focus(); openChat(c); n.close(); };
+      } catch { /* abaikan */ }
+    });
+  }
+}
+function scheduleIncomingNotify() {
+  clearTimeout(notifyTimer);
+  notifyTimer = setTimeout(checkIncomingNotify, 500);
+}
+// Pengaturan di Settings -> Notifications
+(function initNotifyPrefs() {
+  const snd = $('#pref-sound'), dsk = $('#pref-desktop');
+  if (snd) {
+    snd.checked = notifyPref.sound;
+    snd.addEventListener('change', () => { notifyPref.sound = snd.checked; if (snd.checked) playBeep(); });
+  }
+  if (dsk) {
+    dsk.checked = notifyPref.desktop && 'Notification' in window && Notification.permission === 'granted';
+    dsk.addEventListener('change', async () => {
+      if (!dsk.checked) { notifyPref.desktop = false; return; }
+      if (!('Notification' in window)) { dsk.checked = false; toast('Browser ini tidak mendukung notifikasi'); return; }
+      let perm = Notification.permission;
+      if (perm === 'default') perm = await Notification.requestPermission();
+      if (perm !== 'granted') { dsk.checked = false; notifyPref.desktop = false; toast('Izin notifikasi ditolak di browser'); return; }
+      notifyPref.desktop = true;
+    });
+  }
+  window.addEventListener('focus', () => { if (notifySnap) scheduleIncomingNotify(); });
+})();
+
 function handleRealtimeEvent(ev) {
   if (ev.type === 'message' || ev.type === 'chats' || ev.type === 'updated') refreshChatsSoon();
+  if (ev.type === 'message') scheduleIncomingNotify();
   if ((ev.type === 'chats' || ev.type === 'updated') && state.cur && ev.chat_id === state.cur.id) syncWAReadState();
   if (ev.type === 'message' && state.cur && ev.chat_id === state.cur.id) appendNew();
   if (ev.type === 'media' && state.cur && ev.chat_id === state.cur.id) patchMessage(ev.message_id);
@@ -4289,6 +4386,7 @@ function connectEvents() {
     state.wsDelay = 1000;
     hideWSStatus();
     if (!isNOC()) loadChats().catch(() => {});
+    checkIncomingNotify(); // baseline pertama; saat tersambung ulang, menotifikasi pesan yang terlewat
     if (state.tab === 'tickets') loadTickets();
     if (state.cur) appendNew();
     if (state.tk && !$('#info').hidden) refreshTicket();
