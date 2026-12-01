@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -91,7 +93,7 @@ type fakeStore struct {
 	deletedMsgID   int64
 	extraChats     map[int64]model.Chat
 	unreadWAKeys   []model.ReadMessageKey
-	waReadDoneID   int64
+	waReadDoneID   atomic.Int64
 	repFrom, repTo time.Time
 	repTZ          string
 }
@@ -378,7 +380,7 @@ func (f *fakeStore) UnreadIncomingForWA(_ context.Context, chatID int64) (string
 	return f.chat.JID, f.unreadWAKeys, nil
 }
 func (f *fakeStore) MarkWAReadDone(_ context.Context, _ int64, maxID int64) error {
-	f.waReadDoneID = maxID
+	f.waReadDoneID.Store(maxID)
 	return nil
 }
 func (f *fakeStore) SearchMessages(_ context.Context, q, _ string, _ int) ([]model.MessageHit, error) {
@@ -473,6 +475,7 @@ type fakeGateway struct {
 	id               string
 	media            *gateway.MediaUpload
 	mediaErr         error
+	mu               sync.Mutex
 	markedRead       []gateway.MessageKey
 	reactedKey       gateway.MessageKey
 	reactedEmoji     string
@@ -483,8 +486,22 @@ type fakeGateway struct {
 }
 
 func (g *fakeGateway) MarkRead(_ context.Context, keys []gateway.MessageKey) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
 	g.markedRead = append(g.markedRead, keys...)
 	return nil
+}
+
+func (g *fakeGateway) marked() []gateway.MessageKey {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return append([]gateway.MessageKey(nil), g.markedRead...)
+}
+
+func (g *fakeGateway) resetMarked() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.markedRead = nil
 }
 
 func (g *fakeGateway) SendMedia(_ context.Context, to string, up gateway.MediaUpload) (string, error) {
@@ -788,18 +805,25 @@ func TestReadReceiptsAndSettings(t *testing.T) {
 	}
 
 	// force_wa: menu klik kanan "Tandai sudah dibaca" tetap mengirim read receipt meski mode on_reply
-	if w := e.req("POST", "/api/chats/1/read", `{"force_wa":true}`, c); w.Code != 200 || len(e.gw.markedRead) != 1 || e.store.waReadDoneID != 88 {
-		t.Fatalf("force_wa harus kirim read receipt: code=%d gw=%+v done=%d", w.Code, e.gw.markedRead, e.store.waReadDoneID)
+	if w := e.req("POST", "/api/chats/1/read", `{"force_wa":true}`, c); w.Code != 200 || len(e.gw.marked()) != 1 || e.store.waReadDoneID.Load() != 88 {
+		t.Fatalf("force_wa harus kirim read receipt: code=%d gw=%+v done=%d", w.Code, e.gw.marked(), e.store.waReadDoneID.Load())
 	}
-	e.gw.markedRead = nil
-	e.store.waReadDoneID = 0
+	e.gw.resetMarked()
+	e.store.waReadDoneID.Store(0)
 
-	// Saat CS membalas (SendEnabled=true, on_reply): read receipt dikirim ke WA
+	// Saat CS membalas (SendEnabled=true, on_reply): read receipt dikirim ke WA di latar belakang
 	if w := e.req("POST", "/api/chats/1/send", `{"text":"siap dicek"}`, c); w.Code != 200 {
 		t.Fatalf("send: %d %s", w.Code, w.Body)
 	}
-	if len(e.gw.markedRead) != 1 || e.gw.markedRead[0].WAMessageID != "IN88" || e.store.waReadDoneID != 88 {
-		t.Errorf("read receipt on_reply tidak terkirim: gw=%+v done=%d", e.gw.markedRead, e.store.waReadDoneID)
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		if len(e.gw.marked()) == 1 && e.store.waReadDoneID.Load() == 88 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if mk := e.gw.marked(); len(mk) != 1 || mk[0].WAMessageID != "IN88" || e.store.waReadDoneID.Load() != 88 {
+		t.Errorf("read receipt on_reply tidak terkirim: gw=%+v done=%d", mk, e.store.waReadDoneID.Load())
 	}
 
 	// CS boleh baca /api/settings, tapi tidak boleh ubah (403)
@@ -815,10 +839,10 @@ func TestReadReceiptsAndSettings(t *testing.T) {
 	if w := e.req("PUT", "/api/settings", `{"unread_mode":"per_agent","read_receipt_mode":"on_open"}`, c); w.Code != 200 {
 		t.Fatalf("Admin put settings: %d %s", w.Code, w.Body)
 	}
-	e.gw.markedRead = nil
-	e.store.waReadDoneID = 0
-	if w := e.req("POST", "/api/chats/1/read", `{}`, c); w.Code != 200 || len(e.gw.markedRead) != 1 {
-		t.Errorf("mode on_open harus kirim read receipt saat buka chat: code=%d gw=%+v", w.Code, e.gw.markedRead)
+	e.gw.resetMarked()
+	e.store.waReadDoneID.Store(0)
+	if w := e.req("POST", "/api/chats/1/read", `{}`, c); w.Code != 200 || len(e.gw.marked()) != 1 {
+		t.Errorf("mode on_open harus kirim read receipt saat buka chat: code=%d gw=%+v", w.Code, e.gw.marked())
 	}
 }
 

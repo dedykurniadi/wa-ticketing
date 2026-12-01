@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"wa-ticketing/internal/gateway"
 	"wa-ticketing/internal/model"
@@ -91,20 +92,30 @@ func (s *Server) handleChatRead(w http.ResponseWriter, r *http.Request, a *model
 	})
 }
 
-// afterCSReply menandai chat telah dibaca CS dan mengirim read receipt ke WA sesuai pengaturan.
+// afterCSReply menandai chat telah dibaca CS dan mengirim read receipt ke WA secara asinkron sesuai pengaturan.
 func (s *Server) afterCSReply(ctx context.Context, chatID, agentID, replyMsgID int64) {
 	changed, err := s.Store.MarkChatRead(ctx, chatID, agentID, replyMsgID)
 	if err != nil {
 		s.log().Debug("tandai baca setelah balas gagal", "chat", chatID, "err", err)
 	}
-	var sentWA bool
-	if st, err := s.Store.GetSettings(ctx); err == nil && s.SendEnabled &&
-		(st.ReadReceiptMode == "on_reply" || st.ReadReceiptMode == "on_open") {
-		sentWA = s.sendReadReceipts(ctx, chatID)
-	}
-	if changed || sentWA {
+	if changed {
 		s.Hub.Publish(realtime.Event{Type: "chats", ChatID: chatID})
 	}
+	if !s.SendEnabled || s.Gateway == nil {
+		return
+	}
+	st, err := s.Store.GetSettings(ctx)
+	if err != nil || (st.ReadReceiptMode != "on_reply" && st.ReadReceiptMode != "on_open") {
+		return
+	}
+	// Kirim read receipt ke WA di latar belakang agar respons HTTP kirim pesan tidak tertahan round-trip Evolution.
+	go func() {
+		rctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if s.sendReadReceipts(rctx, chatID) {
+			s.Hub.Publish(realtime.Event{Type: "chats", ChatID: chatID})
+		}
+	}()
 }
 
 func (s *Server) sendReadReceipts(ctx context.Context, chatID int64) bool {
