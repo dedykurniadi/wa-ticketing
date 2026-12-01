@@ -45,6 +45,7 @@ const ICONS = {
   report: '<path d="M4 19h16v2H4v-2zm2-2V9h3v8H6zm5 0V5h3v12h-3zm5 0v-6h3v6h-3z"/>',
   tick1: '<path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/>',
   tick2: '<path d="M18 7l-1.41-1.41-6.34 6.34 1.41 1.41L18 7zm4.24-1.41L11.66 16.17 7.48 12l-1.41 1.41L11.66 19l12-12-1.42-1.41zM.41 13.41L6 19l1.41-1.41L1.83 12 .41 13.41z"/>',
+  clock: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm.5-13H11v6l5.2 3.1.8-1.2-4.5-2.7z"/>',
   pin: '<path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5v6l1 1 1-1v-6h5v-2l-2-2z"/>',
   archive: '<path d="M20.54 5.23 19.15 3.55C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.16.55L3.46 5.23C3.17 5.57 3 6.02 3 6.5V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.48-.17-.93-.46-1.27zM12 17.5 6.5 12H10v-2h4v2h3.5L12 17.5zM5.12 5l.81-1h12l.94 1H5.12z"/>',
   mute: '<path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.796 8.796 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z"/>',
@@ -1719,7 +1720,9 @@ async function appendNew() {
 
       const frag = document.createDocumentFragment();
       frag.append(...renderMsgNodes(state.msgs, renderFrom, lastDay));
-      box.append(frag);
+      const firstPending = box.querySelector('.row-msg.pending');
+      if (firstPending) box.insertBefore(frag, firstPending);
+      else box.append(frag);
       if (readAdvanced) syncUnreadBubbles();
 
       if (stick) {
@@ -3502,6 +3505,31 @@ textarea.addEventListener('keydown', (e) => {
   }
 });
 
+let textSendChain = Promise.resolve();
+let pendingSeq = 0;
+
+function appendPendingBubble(chatId, text, replyTo) {
+  if (!state.cur || state.cur.id !== chatId || state.hasNewer) return null;
+  const box = $('#messages');
+  if (!box) return null;
+  box.querySelectorAll('.none').forEach((n) => n.remove());
+  const pid = ++pendingSeq;
+  const whoEl = state.me && state.me.name ? el('div', { class: 'who agent' }, state.me.name) : null;
+  const quote = replyTo ? quoteNode({ reply: replyTo }, '') : null;
+  const timeEl = el('span', { class: 'time' },
+    msgTime(new Date().toISOString()),
+    el('span', { class: 'wa-tick pending', title: 'Mengirim…' }, icon('clock')));
+  const bubble = el('div', { class: 'msg out' },
+    whoEl,
+    quote,
+    el('span', { class: 'body' }, renderBodyText(text, '', null)),
+    timeEl);
+  const row = el('div', { class: 'row-msg out pending', 'data-pending': String(pid) }, bubble);
+  box.append(row);
+  scrollToBottom();
+  return pid;
+}
+
 $('#composer').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!(state.features && state.features.send)) { toast('Fitur kirim pesan sedang dinonaktifkan'); return; }
@@ -3512,28 +3540,60 @@ $('#composer').addEventListener('submit', async (e) => {
   const replyTo = state.replyTo;
   const mentioned = [...new Set(state.mentions.filter((x) => text.includes(x.tok)).map((x) => x.jid))];
   const btn = $('#send');
+  const chatId = state.cur.id;
+
+  if (!att) {
+    clearReplyTo();
+    state.mentions = [];
+    closeMentionPop();
+    textarea.value = '';
+    textarea.style.height = 'auto';
+    textarea.focus();
+    const pid = appendPendingBubble(chatId, text, replyTo);
+    const body = { text };
+    if (replyTo) body.reply_to_id = replyTo.id;
+    if (mentioned.length) body.mentioned = mentioned;
+
+    textSendChain = textSendChain.then(async () => {
+      try {
+        await api(`/api/chats/${chatId}/send`, { method: 'POST', body });
+        if (pid) $(`#messages .row-msg.pending[data-pending="${pid}"]`)?.remove();
+        const curChat = state.chats.find((x) => x.id === chatId);
+        if (curChat) {
+          curChat.wa_unread = 0;
+          curChat.unread = 0;
+          curChat.marked_unread = false;
+          renderChats();
+        }
+        if (state.cur && state.cur.id === chatId) {
+          await appendNew();
+          scrollToBottom();
+        }
+      } catch (err) {
+        if (pid) $(`#messages .row-msg.pending[data-pending="${pid}"]`)?.remove();
+        if (state.cur && state.cur.id === chatId && !textarea.value.trim()) {
+          textarea.value = text;
+          textarea.style.height = 'auto';
+          textarea.style.height = Math.min(textarea.scrollHeight, 140) + 'px';
+        }
+        toast(err.message);
+      }
+    });
+    return;
+  }
+
   btn.disabled = true;
   btn.classList.add('sending');
-  if (att) {
-    $('#attach-status').hidden = false;
-    $('#attach-cancel').hidden = true;
-  }
-  const chatId = state.cur.id;
+  $('#attach-status').hidden = false;
+  $('#attach-cancel').hidden = true;
   try {
-    if (att) {
-      const fd = new FormData();
-      fd.append('caption', text);
-      if (replyTo) fd.append('reply_to_id', String(replyTo.id));
-      if (mentioned.length) fd.append('mentioned', JSON.stringify(mentioned));
-      fd.append('file', att.file, att.file.name || 'berkas');
-      await api(`/api/chats/${chatId}/send-media`, { method: 'POST', body: fd, headers: { 'X-Requested-With': 'fetch' } });
-      clearAttach();
-    } else {
-      const body = { text };
-      if (replyTo) body.reply_to_id = replyTo.id;
-      if (mentioned.length) body.mentioned = mentioned;
-      await api(`/api/chats/${chatId}/send`, { method: 'POST', body });
-    }
+    const fd = new FormData();
+    fd.append('caption', text);
+    if (replyTo) fd.append('reply_to_id', String(replyTo.id));
+    if (mentioned.length) fd.append('mentioned', JSON.stringify(mentioned));
+    fd.append('file', att.file, att.file.name || 'berkas');
+    await api(`/api/chats/${chatId}/send-media`, { method: 'POST', body: fd, headers: { 'X-Requested-With': 'fetch' } });
+    clearAttach();
     clearReplyTo();
     state.mentions = [];
     closeMentionPop();
