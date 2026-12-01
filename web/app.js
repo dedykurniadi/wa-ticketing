@@ -1778,7 +1778,11 @@ function mediaNode(m, onResize, hl = '') {
         img.replaceWith(docCard(md, src, hl));
         if (onResize) onResize();
       });
-      if (onResize) img.addEventListener('load', onResize);
+      img.addEventListener('load', () => {
+        img.classList.add('loaded');
+        if (onResize) onResize();
+      });
+      if (img.complete && img.naturalWidth > 0) img.classList.add('loaded');
       if (md.kind !== 'sticker') img.addEventListener('click', () => {
         if (!state.selectMode) openLightbox(src, md.file_name || '');
       });

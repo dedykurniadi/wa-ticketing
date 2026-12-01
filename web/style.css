@@ -357,7 +357,9 @@ dialog#setdlg { width: min(460px, 94vw); }
 .msg.has-media .body { display: block; padding: 4px 6px 0; }
 .msg.has-media .time { margin: 5px 2px 0; }
 
-.media-img { display: block; max-width: 100%; max-height: 340px; min-width: 120px; border-radius: 6px; cursor: zoom-in; background: color-mix(in srgb, var(--muted) 20%, transparent); }
+.media-img { display: block; max-width: 100%; max-height: 340px; min-width: 120px; border-radius: 6px; cursor: zoom-in; background: color-mix(in srgb, var(--muted) 20%, transparent); transition: opacity .15s ease; }
+.media-img:not(.sticker):not(.loaded) { min-width: 220px; min-height: 180px; opacity: .35; }
+.album-item .media-img:not(.sticker):not(.loaded) { min-width: 0; min-height: 0; }
 .media-img.sticker { max-height: 160px; background: none; cursor: default; }
 .media-video { display: block; max-width: 100%; max-height: 340px; border-radius: 6px; background: #000; }
 .media-audio { display: block; width: 260px; max-width: 100%; margin: 3px 2px; }
