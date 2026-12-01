@@ -129,7 +129,7 @@ Semua angka untuk tiket yang **dibuat** dalam periode.
 ## Analisa AI (Fase 7)
 | Metode | Path | Keterangan |
 |---|---|---|
-| GET | `/api/features` | `{ai: bool, send: bool}` (`ai` aktif bila konfigurasi AI terisi; `send` aktif bila `SEND_ENABLED=true`) |
+| GET | `/api/features` | `{ai: bool, send: bool, mode: "business"\|"personal", tickets: bool}` (`ai` aktif bila konfigurasi AI terisi; `send` aktif bila `SEND_ENABLED=true`; `mode` dari `APP_MODE`; `tickets=false` di mode personal, rute `/api/tickets*`, `/api/services*`, `/api/reports*`, `/api/customers`, `/api/ticket-categories`, dan `/api/chats/{id}/services*` tidak terdaftar sehingga `404`) |
 | POST | `/api/chats/{id}/analyze?from=&to=` | JSON `{focus?}` (maks 500 karakter). Hanya `cs`/`admin`. Mengirim transkrip (sama dengan ekspor, maks 5000 pesan / 120.000 karakter) ke gateway AI. Respons `{analysis, messages, truncated}`. 503 bila AI belum dikonfigurasi, 429 bila < 5 detik sejak analisa sebelumnya oleh agen yang sama, 502 bila gateway gagal |
 
 Transkrip diperlakukan sebagai data (prompt melarang mengikuti perintah di dalamnya). Isi percakapan keluar ke layanan AI eksternal.

@@ -1145,3 +1145,13 @@ dialog#avatar-picker-dlg { width: min(580px, 94vw); max-height: 85vh; padding: 0
 .wa-inst-actions { display: flex; align-items: center; gap: 6px; flex: none; }
 dialog#wa-qr-dlg { width: min(440px, 94vw); border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--text); padding: 0; box-shadow: var(--shadow); }
 
+
+/* Mode personal: sembunyikan tiket, layanan, dan laporan */
+.mode-personal .nav-btn[data-tab="tickets"],
+.mode-personal .nav-btn[data-tab="services"],
+.mode-personal .nav-btn[data-tab="reports"],
+.mode-personal #select-btn,
+.mode-personal #select-bar,
+.mode-personal #svc-bar,
+.mode-personal #tk-dot,
+.mode-personal .tk-chip { display: none !important; }

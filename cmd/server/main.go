@@ -80,7 +80,7 @@ func run(log *slog.Logger) error {
 
 	switch cmd {
 	case "agent-add":
-		return agentAdd(ctx, st, os.Args[2:])
+		return agentAdd(ctx, st, cfg.Mode, os.Args[2:])
 	case "agent-passwd":
 		return agentPasswd(ctx, st, os.Args[2:])
 	case "import-wa":
@@ -208,6 +208,7 @@ func run(log *slog.Logger) error {
 		Log:           log,
 		AI:            aiClient,
 		SendEnabled:   cfg.SendEnabled,
+		Mode:          cfg.Mode,
 	}).Routes(mux)
 
 	static := http.FileServerFS(web.FS)
@@ -260,7 +261,7 @@ func run(log *slog.Logger) error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		log.Info("server berjalan", "port", cfg.Port, "env", cfg.Env, "tz", cfg.Location.String(), "send_enabled", cfg.SendEnabled)
+		log.Info("server berjalan", "port", cfg.Port, "env", cfg.Env, "tz", cfg.Location.String(), "send_enabled", cfg.SendEnabled, "mode", cfg.Mode)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
@@ -284,7 +285,7 @@ func run(log *slog.Logger) error {
 	return nil
 }
 
-func agentAdd(ctx context.Context, st *store.Store, args []string) error {
+func agentAdd(ctx context.Context, st *store.Store, mode string, args []string) error {
 	if len(args) < 3 {
 		return fmt.Errorf("pemakaian: server agent-add <username> <cs|noc|admin> <nama...>")
 	}
@@ -293,6 +294,9 @@ func agentAdd(ctx context.Context, st *store.Store, args []string) error {
 	name := strings.TrimSpace(strings.Join(args[2:], " "))
 	if username == "" || name == "" {
 		return errors.New("username dan nama tidak boleh kosong")
+	}
+	if mode == "personal" && role != "admin" {
+		return fmt.Errorf("mode personal hanya mendukung role admin (bukan %q)", role)
 	}
 	if role != "cs" && role != "noc" && role != "admin" {
 		return fmt.Errorf("role harus cs, noc, atau admin (bukan %q)", role)

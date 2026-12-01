@@ -25,6 +25,7 @@ type Config struct {
 
 	MediaDir    string // lokasi berkas lampiran (metadata ada di DB)
 	SendEnabled bool   // SEND_ENABLED=true untuk mengizinkan kirim pesan WA (default mati)
+	Mode        string // APP_MODE: "business" (default; tiket, layanan, laporan, multi role) atau "personal" (hanya inbox, peran admin)
 
 	// Gateway AI (kompatibel OpenAI). Ketiganya harus terisi agar tombol "Analisa AI" aktif.
 	AIBaseURL string
@@ -52,6 +53,15 @@ func Load() (*Config, error) {
 		AIBaseURL:         os.Getenv("AI_BASE_URL"),
 		AIAPIKey:          os.Getenv("AI_API_KEY"),
 		AIModel:           os.Getenv("AI_MODEL"),
+	}
+
+	c.Mode = strings.ToLower(strings.TrimSpace(os.Getenv("APP_MODE")))
+	switch c.Mode {
+	case "":
+		c.Mode = "business"
+	case "business", "personal":
+	default:
+		return nil, fmt.Errorf("APP_MODE %q tidak valid (pakai business atau personal)", c.Mode)
 	}
 
 	if c.DatabaseURL == "" {

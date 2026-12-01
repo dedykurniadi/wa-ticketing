@@ -124,6 +124,7 @@ type Server struct {
 	Log         *slog.Logger
 	AI          Analyzer // boleh nil: fitur Analisa AI nonaktif
 	SendEnabled bool     // false = blokir semua pengiriman pesan WhatsApp keluar
+	Mode        string   // "business" (default) atau "personal": personal tidak mendaftarkan rute tiket/layanan/laporan
 
 	aiMu   sync.Mutex
 	aiLast map[int64]time.Time
@@ -142,7 +143,43 @@ const (
 
 type authedHandler func(w http.ResponseWriter, r *http.Request, a *model.Agent)
 
-func (s *Server) Routes(mux *http.ServeMux) {
+// personal: mode inbox WhatsApp saja, tanpa tiket, layanan, dan laporan.
+func (s *Server) personal() bool { return s.Mode == "personal" }
+
+// ticketingPrefixes: rute fitur bisnis yang tidak didaftarkan di mode personal (jadi 404).
+var ticketingPrefixes = []string{
+	"/api/tickets", "/api/ticket-categories", "/api/reports", "/api/services", "/api/customers",
+	"/api/chats/{id}/services",
+}
+
+func isTicketingPattern(pattern string) bool {
+	path := pattern
+	if _, p, ok := strings.Cut(pattern, " "); ok {
+		path = p
+	}
+	for _, pref := range ticketingPrefixes {
+		if path == pref || strings.HasPrefix(path, pref+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// routeMux melewatkan pendaftaran rute fitur bisnis saat mode personal.
+type routeMux struct {
+	*http.ServeMux
+	personal bool
+}
+
+func (m routeMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
+	if m.personal && isTicketingPattern(pattern) {
+		return
+	}
+	m.ServeMux.HandleFunc(pattern, h)
+}
+
+func (s *Server) Routes(base *http.ServeMux) {
+	mux := routeMux{ServeMux: base, personal: s.personal()}
 	if s.Hub == nil {
 		s.Hub = realtime.NewHub()
 	}

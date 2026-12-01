@@ -521,7 +521,11 @@ if (_searchClear) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const contactName = (c) => c.name || (c.phone ? '+' + c.phone : '+' + jidNumber(c.jid));
 
+// Mode personal (APP_MODE=personal): tanpa tiket, layanan, dan laporan.
+function isPersonal() { return !!(state.features && state.features.tickets === false); }
+
 function setTab(tab, svcOpts) {
+  if (isPersonal() && (tab === 'tickets' || tab === 'services' || tab === 'reports')) tab = state.lastChatTab || 'all';
   state.tab = tab;
   const isChatTab = tab === 'all' || tab === 'unread' || tab === 'group' || tab === 'personal' || tab === 'archived';
   const isRp = tab === 'reports';
@@ -673,7 +677,7 @@ async function openContactDetail(jid, opts = {}) {
   try {
     const [d, custRes] = await Promise.all([
       api('/api/contacts/' + encodeURIComponent(jid)),
-      isAdmin() ? api('/api/customers').catch(() => ({ customers: [] })) : Promise.resolve({ customers: [] }),
+      isAdmin() && !isPersonal() ? api('/api/customers').catch(() => ({ customers: [] })) : Promise.resolve({ customers: [] }),
     ]);
     state.ct = d;
     renderContactDetailPanel(d, custRes.customers || []);
@@ -791,7 +795,7 @@ function renderContactDetailPanel(d, customers = []) {
       el('label', {}, 'Email', emailIn),
       el('label', {}, 'Nomor telepon', phoneIn),
       el('label', {}, 'Kota', cityIn),
-      el('label', {}, 'Pelanggan / Perusahaan', custSel)),
+      isPersonal() ? null : el('label', {}, 'Pelanggan / Perusahaan', custSel)),
     el('label', {}, 'Bio / Keterangan', bioIn),
     admin
       ? el('div', { class: 'ct-form-act' }, el('button', { class: 'primary', type: 'submit' }, 'Simpan kontak'))
@@ -829,11 +833,11 @@ function renderContactDetailPanel(d, customers = []) {
   const tabsBar = el('div', { class: 'tabs' });
 
   const renderContactRight = () => {
-    tabsBar.replaceChildren(
+    tabsBar.replaceChildren(...[
       tabBtn('attr', 'Atribut'),
-      tabBtn('history', 'Riwayat', (d.tickets || []).length),
+      isPersonal() ? null : tabBtn('history', 'Riwayat', (d.tickets || []).length),
       tabBtn('notes', 'Catatan', (d.notes || []).length),
-      tabBtn('media', 'Media', (d.media || []).length));
+      tabBtn('media', 'Media', (d.media || []).length)].filter(Boolean));
 
     if (state.ctTab === 'history') {
       const tks = d.tickets || [];
@@ -991,7 +995,7 @@ function renderContactDetailPanel(d, customers = []) {
       fact('Nomor', d.phone ? '+' + d.phone : '–'),
       fact('JID', d.jid),
       fact('LID', d.lid || ''),
-      fact('Pelanggan', d.customer_name || ''),
+      isPersonal() ? null : fact('Pelanggan', d.customer_name || ''),
       fact('Email', d.email || ''),
       fact('Kota', d.city || ''));
     const secs = [el('div', { class: 'info-sec' }, attrs)];
@@ -1995,7 +1999,7 @@ function reactionsNode(m) {
 
 function bubbleActions(target) {
   return el('div', { class: 'msg-actions' },
-    el('button', { class: 'msg-act', type: 'button', title: 'Jadikan tiket', 'aria-label': 'Jadikan tiket', onclick: (e) => { e.stopPropagation(); openTicketDialog(target); } }, icon('ticket')),
+    isPersonal() ? null : el('button', { class: 'msg-act', type: 'button', title: 'Jadikan tiket', 'aria-label': 'Jadikan tiket', onclick: (e) => { e.stopPropagation(); openTicketDialog(target); } }, icon('ticket')),
     el('button', {
       class: 'msg-menu-btn', type: 'button', title: 'Opsi pesan', 'aria-label': 'Opsi pesan',
       onclick: (e) => {
@@ -2296,7 +2300,7 @@ function msgSummary(m) {
 }
 
 async function loadCategories() {
-  if (state.categories.length) return;
+  if (isPersonal() || state.categories.length) return;
   try { state.categories = (await api('/api/ticket-categories')).categories; } catch { /* abaikan */ }
 }
 
@@ -2852,6 +2856,7 @@ $('#cform').addEventListener('submit', async (e) => {
 // titik jumlah chat privat belum dibaca pada chip Tiket
 let dotTimer = null;
 function loadTicketDot() {
+  if (isPersonal()) return;
   clearTimeout(dotTimer);
   dotTimer = setTimeout(async () => {
     try {
@@ -4179,6 +4184,8 @@ async function loadFeatures() {
   try { state.features = await api('/api/features'); } catch { state.features = {}; }
   $('#analyze').hidden = !(state.features && state.features.ai);
   $('#app').classList.toggle('send-disabled', !(state.features && state.features.send));
+  $('#app').classList.toggle('mode-personal', isPersonal());
+  if (isPersonal() && ['tickets', 'services', 'reports'].includes(state.tab)) setTab('all');
 }
 $('#analyze').addEventListener('click', () => {
   if (!state.cur) return;

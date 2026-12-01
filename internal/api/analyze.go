@@ -31,8 +31,10 @@ Aturan:
 
 func (s *Server) handleFeatures(w http.ResponseWriter, _ *http.Request, _ *model.Agent) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ai":   s.AI != nil && s.AI.Enabled(),
-		"send": s.SendEnabled,
+		"ai":      s.AI != nil && s.AI.Enabled(),
+		"send":    s.SendEnabled,
+		"mode":    map[bool]string{true: "personal", false: "business"}[s.personal()],
+		"tickets": !s.personal(), // tiket, layanan, laporan
 	})
 }
 
