@@ -113,7 +113,8 @@ const messageSelect = `
 	       md.id, md.kind, md.status, md.mime, md.file_name, md.size_bytes
 	FROM messages m
 	LEFT JOIN agents a ON a.id = m.agent_id
-	LEFT JOIN contacts ct ON ct.jid = m.sender_jid
+	LEFT JOIN jid_aliases mja ON mja.lid_jid = m.sender_jid
+	LEFT JOIN contacts ct ON ct.jid = COALESCE(mja.phone_jid, m.sender_jid)
 	LEFT JOIN media md ON md.message_id = m.id`
 
 func scanMessage(row pgx.Row) (model.Message, error) {
@@ -341,7 +342,8 @@ func (s *Store) attachReplies(ctx context.Context, msgs []model.Message) error {
 			JOIN messages m ON m.chat_id = q.chat_id AND m.wa_message_id = q.wa_id
 			LEFT JOIN chats ch    ON ch.id = m.chat_id
 			LEFT JOIN agents a    ON a.id = m.agent_id
-			LEFT JOIN contacts ct ON ct.jid = m.sender_jid`, chatIDs, waIDs)
+			LEFT JOIN jid_aliases mja ON mja.lid_jid = m.sender_jid
+			LEFT JOIN contacts ct ON ct.jid = COALESCE(mja.phone_jid, m.sender_jid)`, chatIDs, waIDs)
 		if err != nil {
 			return fmt.Errorf("ambil pesan balasan: %w", err)
 		}

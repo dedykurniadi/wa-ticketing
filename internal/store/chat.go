@@ -347,7 +347,8 @@ func (s *Store) SearchMessages(ctx context.Context, q, chatType string, limit in
 		LEFT JOIN jid_aliases cja ON cja.lid_jid = c.jid
 		LEFT JOIN contacts cct ON cct.jid = COALESCE(cja.phone_jid, c.jid)
 		LEFT JOIN agents a ON a.id = m.agent_id
-		LEFT JOIN contacts ct ON ct.jid = m.sender_jid
+		LEFT JOIN jid_aliases mja ON mja.lid_jid = m.sender_jid
+		LEFT JOIN contacts ct ON ct.jid = COALESCE(mja.phone_jid, m.sender_jid)
 		LEFT JOIN media md ON md.message_id = m.id
 		WHERE ($3 = '' OR c.type = $3)
 		  AND (m.body ILIKE $1 OR COALESCE(md.file_name, '') ILIKE $1)
