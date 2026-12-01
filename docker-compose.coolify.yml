@@ -85,6 +85,7 @@ services:
       WEBHOOK_SECRET: ${WEBHOOK_SECRET}
       WEBHOOK_URL: http://wati:8080/webhook/evolution
       SEND_ENABLED: ${SEND_ENABLED:-false}
+      APP_MODE: ${APP_MODE:-business}
       # AI (opsional — kosongkan jika tidak dipakai)
       AI_BASE_URL: ${AI_BASE_URL:-}
       AI_API_KEY: ${AI_API_KEY:-}
@@ -117,6 +118,7 @@ services:
   #     WEBHOOK_SECRET: ${WEBHOOK_SECRET2}
   #     WEBHOOK_URL: http://wati2:8080/webhook/evolution
   #     SEND_ENABLED: ${SEND_ENABLED2:-false}
+  #     APP_MODE: ${APP_MODE2:-personal}
   #     AI_BASE_URL: ${AI_BASE_URL2:-}
   #     AI_API_KEY: ${AI_API_KEY2:-}
   #     AI_MODEL: ${AI_MODEL2:-}
