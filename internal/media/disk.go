@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 )
@@ -71,4 +72,35 @@ func (d Disk) Open(rel string) (*os.File, error) {
 		return nil, errors.New("path media tidak valid")
 	}
 	return os.Open(filepath.Join(d.Dir, rel))
+}
+
+// Stats menghitung jumlah berkas dan total ukuran byte pada Dir (melewati folder tmp).
+func (d Disk) Stats() (files int64, sizeBytes int64, err error) {
+	if !d.Enabled() {
+		return 0, 0, nil
+	}
+	err = filepath.WalkDir(d.Dir, func(path string, de fs.DirEntry, werr error) error {
+		if werr != nil {
+			if errors.Is(werr, fs.ErrNotExist) {
+				return nil
+			}
+			return werr
+		}
+		if de.IsDir() {
+			if path != d.Dir && de.Name() == "tmp" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		info, ierr := de.Info()
+		if ierr != nil {
+			return nil
+		}
+		if info.Mode().IsRegular() {
+			files++
+			sizeBytes += info.Size()
+		}
+		return nil
+	})
+	return files, sizeBytes, err
 }

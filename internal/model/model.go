@@ -553,3 +553,32 @@ type TicketExportRow struct {
 	FirstResponseSec, ResolutionSec                                                           *float64
 	Escalated                                                                                 bool
 }
+
+type SystemDBStats struct {
+	SizeBytes int64 `json:"size_bytes"`
+	Chats     int64 `json:"chats"`
+	Messages  int64 `json:"messages"`
+	Contacts  int64 `json:"contacts"`
+	Tickets   int64 `json:"tickets"`
+}
+
+type SystemMediaDBStats struct {
+	OK      int64 `json:"ok"`
+	Pending int64 `json:"pending"`
+	Failed  int64 `json:"failed"`
+}
+
+type SystemDailyStats struct {
+	Date          string `json:"date"`
+	Total         int64  `json:"total"`
+	Incoming      int64  `json:"incoming"`
+	OutgoingWATI  int64  `json:"outgoing_wati"`
+	OutgoingApp   int64  `json:"outgoing_app"`
+	Media         int64  `json:"media"`
+	Edited        int64  `json:"edited"`
+	Deleted       int64  `json:"deleted"`
+	ActiveChats   int64  `json:"active_chats"`
+	ActiveGroups  int64  `json:"active_groups"`
+	TicketsOpened int64  `json:"tickets_opened"`
+	TicketsClosed int64  `json:"tickets_closed"`
+}

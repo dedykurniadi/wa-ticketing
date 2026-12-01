@@ -209,6 +209,8 @@ func run(log *slog.Logger) error {
 		AI:            aiClient,
 		SendEnabled:   cfg.SendEnabled,
 		Mode:          cfg.Mode,
+		StartedAt:     time.Now(),
+		WebhookStats:  webhookHandler.LastEvent,
 	}).Routes(mux)
 
 	static := http.FileServerFS(web.FS)

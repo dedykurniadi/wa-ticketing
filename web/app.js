@@ -569,6 +569,7 @@ function setTab(tab, svcOpts) {
     $('#svc-return-chat').hidden = true;
   }
 
+  if (!isSet) stopSystemStatusTimer();
   if (isRp || isSvc || isSet) {
     $('#empty').hidden = true;
     $('#chat').hidden = true;
@@ -4500,6 +4501,9 @@ document.addEventListener('visibilitychange', () => {
     state.wsDelay = 1000;
     connectEvents();
   }
+  if (state.tab === 'settings' && !state.currentSettingsStage && isAdmin()) {
+    loadSystemStatus(true);
+  }
 });
 
 // ---------- pengaturan sistem (admin) ----------
@@ -4650,10 +4654,258 @@ $('#import-cancel-btn').addEventListener('click', async () => {
   $('#import-dlg').close();
 });
 
+// ---------- dashboard status sistem (admin di #settings-stage-empty) ----------
+const sysStatus = { date: '', month: '', timer: null, loading: false, data: null };
+
+function fmtBytes(n) {
+  const b = Number(n || 0);
+  if (b < 1024) return b + ' B';
+  if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+  if (b < 1024 * 1024 * 1024) return (b / (1024 * 1024)).toFixed(1) + ' MB';
+  return (b / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+}
+
+function fmtDuration(sec) {
+  const s = Math.max(0, Math.floor(Number(sec || 0)));
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (d > 0) return `${d}h ${h}j ${m}m`;
+  if (h > 0) return `${h}j ${m}m`;
+  if (m > 0) return `${m}m ${s % 60}d`;
+  return `${s}d`;
+}
+
+function fmtAgo(iso) {
+  if (!iso) return 'Belum ada';
+  const diff = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (diff < 60) return diff + ' detik lalu';
+  if (diff < 3600) return Math.floor(diff / 60) + ' menit lalu';
+  if (diff < 86400) return Math.floor(diff / 3600) + ' jam lalu';
+  return state.fmt.short.format(new Date(iso)) + ' ' + clock(iso);
+}
+
+function sysKV(k, v) {
+  return el('div', { class: 'sys-kv' }, el('span', { class: 'sys-k' }, k), el('span', { class: 'sys-v' }, v));
+}
+
+function sysKPI(val, lbl) {
+  return el('div', { class: 'sys-kpi' },
+    el('span', { class: 'sys-kpi-val' }, String(val ?? 0)),
+    el('span', { class: 'sys-kpi-lbl' }, lbl));
+}
+
+function renderSystemCalendar(days, selectedDate) {
+  const map = new Map();
+  let max = 0;
+  (days || []).forEach((d) => {
+    map.set(d.key, d.count);
+    if (d.count > max) max = d.count;
+  });
+  const today = todayStr();
+  const ym = sysStatus.month || (selectedDate ? selectedDate.slice(0, 7) : today.slice(0, 7));
+  sysStatus.month = ym;
+  const [y, m] = ym.split('-').map(Number);
+  const title = state.fmt.utcMonth.format(new Date(Date.UTC(y, m - 1, 1)));
+  const firstDow = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+
+  const shiftMonth = (delta) => {
+    const dt = new Date(Date.UTC(y, m - 1 + delta, 1));
+    sysStatus.month = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`;
+    if (sysStatus.data) renderSystemStatus(sysStatus.data);
+  };
+
+  const cells = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map((wd) => el('div', { class: 'cal-wd' }, wd));
+  for (let i = 0; i < firstDow; i++) cells.push(el('div', {}));
+  for (let day = 1; day <= daysInMonth; day++) {
+    const dateStr = `${y}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const cnt = map.get(dateStr) || 0;
+    const lvl = heatLevel(cnt, max);
+    const cls = 'cal-day' + (lvl ? ' lvl-' + lvl : '') + (dateStr === selectedDate ? ' sel-day' : '') + (dateStr === today ? ' today' : '');
+    cells.push(el('button', {
+      type: 'button',
+      class: cls,
+      title: `${fmtYMDLabel(dateStr)}: ${cnt ? cnt + ' pesan' : 'tidak ada pesan'}`,
+      onclick: () => {
+        sysStatus.date = dateStr;
+        loadSystemStatus(false);
+      },
+    }, day));
+  }
+
+  return el('div', { class: 'sys-cal-box' },
+    el('div', { class: 'cal-head' },
+      el('button', { type: 'button', title: 'Bulan sebelumnya', onclick: () => shiftMonth(-1) }, '‹'),
+      el('strong', {}, title),
+      el('button', { type: 'button', title: 'Bulan berikutnya', onclick: () => shiftMonth(1) }, '›'),
+      el('button', {
+        type: 'button',
+        title: 'Pilih hari ini',
+        onclick: () => {
+          sysStatus.date = today;
+          sysStatus.month = today.slice(0, 7);
+          loadSystemStatus(false);
+        },
+      }, 'Hari ini')),
+    el('div', { class: 'cal-grid' }, ...cells),
+    el('div', { class: 'cal-legend' },
+      el('span', {}, 'Kosong'), el('span', { class: 'cal-swatch', title: '0 pesan' }),
+      el('span', {}, 'Sedikit'), el('span', { class: 'cal-swatch lvl-1' }), el('span', { class: 'cal-swatch lvl-2' }),
+      el('span', { class: 'cal-swatch lvl-3' }), el('span', { class: 'cal-swatch lvl-4' }), el('span', {}, 'Banyak')),
+  );
+}
+
+function renderSystemStatus(d) {
+  const dash = $('#sys-status-dash');
+  if (!dash) return;
+  sysStatus.data = d;
+  const evo = d.evolution || {};
+  const wh = d.webhook || {};
+  const sy = d.sync || {};
+  const db = d.database || {};
+  const md = d.media || {};
+  const st = d.stats || {};
+  const evoOk = evo.state === 'open';
+  const evoCls = evoOk ? 'ok' : (evo.state === 'connecting' ? 'warn' : 'err');
+  const evoLabel = !evo.configured ? 'Tidak dikonfigurasi' : (evo.state || 'unknown');
+
+  const syncBadge = sy.running
+    ? el('span', { class: 'sys-badge warn' }, 'Berjalan')
+    : el('span', { class: 'sys-badge ok' }, 'Idle');
+
+  const readLabel = { on_reply: 'Saat balas', on_open: 'Saat buka', off: 'Mati' }[d.read_receipt_mode] || d.read_receipt_mode || '-';
+  const unreadLabel = d.unread_mode === 'per_agent' ? 'Per agen' : 'Bersama (shared)';
+
+  const kpis = [
+    sysKPI(st.total, 'Total Pesan'),
+    sysKPI(st.incoming, 'Pesan Masuk'),
+    sysKPI(st.outgoing_wati, 'Keluar (WATI)'),
+    sysKPI(st.outgoing_app, 'Keluar (App WA)'),
+    sysKPI(st.media, 'Pesan Media'),
+    sysKPI(st.active_chats, 'Chat Aktif'),
+    sysKPI(st.active_groups, 'Grup Aktif'),
+    sysKPI(st.edited, 'Diedit'),
+    sysKPI(st.deleted, 'Dihapus'),
+  ];
+  if (d.mode === 'business') {
+    kpis.push(sysKPI(st.tickets_opened, 'Tiket Dibuka'));
+    kpis.push(sysKPI(st.tickets_closed, 'Tiket Ditutup'));
+  }
+
+  dash.replaceChildren(
+    el('div', { class: 'sys-head' },
+      el('div', { class: 'sys-title-wrap' },
+        el('span', { class: 'sys-live-dot' + (evoOk ? '' : ' err'), title: 'Auto-refresh tiap 15 detik' }),
+        el('h2', {}, 'System Status')),
+      el('div', { class: 'sys-head-actions' },
+        el('span', { class: 'sys-updated' }, 'Diperbarui ' + clock(d.server_time)),
+        el('button', { type: 'button', class: 'secondary', onclick: () => loadSystemStatus(false) }, 'Refresh'),
+        el('button', {
+          type: 'button',
+          class: 'primary',
+          onclick: async (e) => {
+            const btn = e.currentTarget;
+            btn.disabled = true;
+            try {
+              const res = await api('/api/sync', { method: 'POST', body: {} });
+              toast(res.started ? 'Sinkronisasi dimulai' : 'Sinkronisasi sedang berjalan');
+              loadSystemStatus(true);
+            } catch (err) { toast(err.message); }
+            finally { btn.disabled = false; }
+          },
+        }, 'Sync Sekarang'))),
+
+    el('div', { class: 'sys-grid' },
+      el('div', { class: 'sys-card' },
+        el('div', { class: 'sys-card-head' },
+          el('span', { class: 'sys-card-title' }, 'Koneksi & Heartbeat'),
+          el('span', { class: 'sys-badge ' + evoCls }, evoLabel)),
+        el('div', { class: 'sys-kv-list' },
+          sysKV('Instance', evo.instance || '-'),
+          sysKV('Ping Evolution', evo.configured ? `${evo.latency_ms || 0} ms` : '-'),
+          evo.error ? sysKV('Galat', evo.error) : null,
+          sysKV('Last Webhook', wh.last_at ? `${fmtAgo(wh.last_at)}${wh.last_event ? ' (' + wh.last_event + ')' : ''}` : 'Belum ada'),
+          sysKV('WebSocket Aktif', `${d.ws_clients || 0} klien`))),
+
+      el('div', { class: 'sys-card' },
+        el('div', { class: 'sys-card-head' },
+          el('span', { class: 'sys-card-title' }, 'Sinkronisasi & Media'),
+          syncBadge),
+        el('div', { class: 'sys-kv-list' },
+          sysKV('Terakhir Sync', sy.last_at ? fmtAgo(sy.last_at) : 'Belum ada'),
+          sy.last_at ? sysKV('Hasil Terakhir', `${sy.messages || 0} pesan · ${sy.groups || 0} grup · ${sy.contacts || 0} kontak`) : null,
+          sy.last_error ? sysKV('Galat Sync', sy.last_error) : null,
+          sysKV('Antrian Media', `${md.ok || 0} ok · ${md.pending || 0} pending · ${md.failed || 0} gagal`))),
+
+      el('div', { class: 'sys-card' },
+        el('div', { class: 'sys-card-head' },
+          el('span', { class: 'sys-card-title' }, 'Storage & Database'),
+          el('span', { class: 'sys-badge' }, fmtBytes(db.size_bytes))),
+        el('div', { class: 'sys-kv-list' },
+          sysKV('Ukuran Database', fmtBytes(db.size_bytes)),
+          sysKV('Total Data', `${db.chats || 0} chat · ${db.messages || 0} pesan · ${db.contacts || 0} kontak`),
+          d.mode === 'business' ? sysKV('Total Tiket', String(db.tickets || 0)) : null,
+          sysKV('Media Disk', md.dir_enabled ? `${fmtBytes(md.size_bytes)} (${md.files || 0} berkas)` : 'Nonaktif')))),
+
+    el('div', { class: 'sys-card' },
+      el('div', { class: 'sys-card-head' },
+        el('span', { class: 'sys-card-title' }, 'Aktivitas Pesan — ' + fmtYMDLabel(st.date || sysStatus.date || todayStr())),
+        el('span', { class: 'sys-badge' }, d.timezone || 'Asia/Jakarta')),
+      el('div', { class: 'sys-stats-wrap' },
+        el('div', { class: 'sys-kpi-grid' }, ...kpis),
+        renderSystemCalendar(d.calendar || [], st.date || sysStatus.date || todayStr()))),
+
+    el('div', { class: 'sys-card' },
+      el('div', { class: 'sys-card-head' },
+        el('span', { class: 'sys-card-title' }, 'Runtime & Konfigurasi'),
+        el('span', { class: 'sys-badge ok' }, 'Uptime ' + fmtDuration(d.uptime_seconds))),
+      el('div', { class: 'sys-kv-list' },
+        sysKV('APP_MODE', d.mode || 'business'),
+        sysKV('Kirim Pesan (SEND_ENABLED)', d.send_enabled ? 'Aktif' : 'Nonaktif'),
+        sysKV('Read Receipt Mode', readLabel),
+        sysKV('Unread Mode', unreadLabel))),
+  );
+}
+
+async function loadSystemStatus(silent = false) {
+  if (!isAdmin() || sysStatus.loading) return;
+  sysStatus.loading = true;
+  try {
+    const q = sysStatus.date ? '?date=' + encodeURIComponent(sysStatus.date) : '';
+    const d = await api('/api/admin/system/status' + q);
+    if (state.tab === 'settings' && !state.currentSettingsStage && isAdmin()) {
+      renderSystemStatus(d);
+    }
+  } catch (err) {
+    if (!silent) toast(err.message || 'Gagal memuat status sistem');
+  } finally {
+    sysStatus.loading = false;
+  }
+}
+
+function stopSystemStatusTimer() {
+  if (sysStatus.timer) {
+    clearInterval(sysStatus.timer);
+    sysStatus.timer = null;
+  }
+}
+
+function startSystemStatusTimer() {
+  stopSystemStatusTimer();
+  sysStatus.timer = setInterval(() => {
+    if (!document.hidden && state.tab === 'settings' && !state.currentSettingsStage && isAdmin()) {
+      loadSystemStatus(true);
+    }
+  }, 15000);
+}
+
 // ---------- pengaturan whatsapp web & profil pengguna ----------
 function openSettingsSubStage(stageName) {
   state.currentSettingsStage = stageName;
   const emptyEl = $('#settings-stage-empty');
+  const emptyPlaceholder = $('#settings-empty-placeholder');
+  const sysDash = $('#sys-status-dash');
   const stages = document.querySelectorAll('.settings-sub-stage');
   stages.forEach((s) => (s.hidden = true));
   document.querySelectorAll('.settings-menu-nav .settings-nav-item').forEach((b) => {
@@ -4664,9 +4916,20 @@ function openSettingsSubStage(stageName) {
 
   if (!stageName) {
     if (emptyEl) emptyEl.hidden = false;
+    const admin = isAdmin();
+    if (emptyPlaceholder) emptyPlaceholder.hidden = admin;
+    if (sysDash) sysDash.hidden = !admin;
+    if (admin) {
+      loadSystemStatus(false);
+      startSystemStatusTimer();
+    } else {
+      stopSystemStatusTimer();
+    }
     $('#app').classList.remove('show-chat');
     return;
   }
+
+  stopSystemStatusTimer();
 
   if (emptyEl) emptyEl.hidden = true;
   const target = $('#settings-sub-' + stageName);

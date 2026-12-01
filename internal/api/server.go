@@ -103,6 +103,7 @@ type Store interface {
 
 	Report(ctx context.Context, from, to time.Time, tz string) (*model.Report, error)
 	ExportTickets(ctx context.Context, from, to time.Time, tz string) ([]model.TicketExportRow, error)
+	SystemStats(ctx context.Context, date, tz string) (*model.SystemDBStats, *model.SystemMediaDBStats, *model.SystemDailyStats, []model.CountRow, error)
 
 	ImportAliases(ctx context.Context, aliases []wabackup.AliasEntry) (int, int, error)
 	ImportMessages(ctx context.Context, batch []wabackup.Msg) (int, int, error)
@@ -123,11 +124,18 @@ type Server struct {
 	Loc     *time.Location
 	Log         *slog.Logger
 	AI          Analyzer // boleh nil: fitur Analisa AI nonaktif
-	SendEnabled bool     // false = blokir semua pengiriman pesan WhatsApp keluar
-	Mode        string   // "business" (default) atau "personal": personal tidak mendaftarkan rute tiket/layanan/laporan
+	SendEnabled  bool     // false = blokir semua pengiriman pesan WhatsApp keluar
+	Mode         string   // "business" (default) atau "personal": personal tidak mendaftarkan rute tiket/layanan/laporan
+	StartedAt    time.Time
+	WebhookStats func() (time.Time, string)
 
 	aiMu   sync.Mutex
 	aiLast map[int64]time.Time
+
+	diskMu    sync.Mutex
+	diskAt    time.Time
+	diskFiles int64
+	diskBytes int64
 
 	limiter   loginLimiter
 	dummyOnce sync.Once
@@ -183,6 +191,9 @@ func (s *Server) Routes(base *http.ServeMux) {
 	if s.Hub == nil {
 		s.Hub = realtime.NewHub()
 	}
+	if s.StartedAt.IsZero() {
+		s.StartedAt = time.Now()
+	}
 	if s.Loc == nil {
 		s.Loc = time.UTC
 	}
@@ -217,6 +228,7 @@ func (s *Server) Routes(base *http.ServeMux) {
 	mux.HandleFunc("POST /api/admin/import-wa", s.authed(s.onlyRoles(s.handleAdminImportWA, model.RoleAdmin)))
 	mux.HandleFunc("GET /api/admin/import-wa/status", s.authed(s.onlyRoles(s.handleAdminImportWAStatus, model.RoleAdmin)))
 	mux.HandleFunc("POST /api/admin/import-wa/cancel", s.authed(s.onlyRoles(s.handleAdminImportWACancel, model.RoleAdmin)))
+	mux.HandleFunc("GET /api/admin/system/status", s.authed(s.onlyRoles(s.handleSystemStatus, model.RoleAdmin)))
 	mux.HandleFunc("GET /api/admin/whatsapp/instances", s.authed(s.onlyRoles(s.handleListWhatsAppInstances, model.RoleAdmin)))
 	mux.HandleFunc("POST /api/admin/whatsapp/instances", s.authed(s.onlyRoles(s.handleCreateWhatsAppInstance, model.RoleAdmin)))
 	mux.HandleFunc("GET /api/admin/whatsapp/instances/{name}/qr", s.authed(s.onlyRoles(s.handleGetWhatsAppInstanceQR, model.RoleAdmin)))

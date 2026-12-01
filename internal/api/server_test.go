@@ -463,6 +463,13 @@ func (f *fakeStore) ChatDailyCounts(_ context.Context, chatID int64, tz string) 
 	f.calTZ = tz
 	return f.calDays, nil
 }
+func (f *fakeStore) SystemStats(_ context.Context, date, tz string) (*model.SystemDBStats, *model.SystemMediaDBStats, *model.SystemDailyStats, []model.CountRow, error) {
+	return &model.SystemDBStats{SizeBytes: 1024 * 1024, Chats: 5, Messages: 42, Contacts: 12, Tickets: 3},
+		&model.SystemMediaDBStats{OK: 10, Pending: 1, Failed: 0},
+		&model.SystemDailyStats{Date: date, Total: 8, Incoming: 5, OutgoingWATI: 2, OutgoingApp: 1, ActiveChats: 3},
+		[]model.CountRow{{Key: date, Count: 8}},
+		nil
+}
 func (f *fakeStore) SaveOutgoing(_ context.Context, m gateway.Message, agentID int64) (model.SavedMessage, error) {
 	f.saved = append(f.saved, m)
 	f.savedBy = agentID
@@ -1471,5 +1478,37 @@ func TestAvatarsAndProfileUpdate(t *testing.T) {
 	}
 	if me.AvatarURL != "/avatars/panda.svg" {
 		t.Errorf("ekspektasi avatar '/avatars/panda.svg', dapat %q", me.AvatarURL)
+	}
+}
+
+func TestAdminSystemStatus(t *testing.T) {
+	e := newEnv(t)
+	c := e.login(t) // role cs
+
+	// CS dan NOC tidak boleh mengakses status sistem admin
+	if w := e.req("GET", "/api/admin/system/status", "", c); w.Code != http.StatusForbidden {
+		t.Fatalf("cs akses system status: %d, want 403", w.Code)
+	}
+
+	e.store.agent.Role = model.RoleAdmin
+	if w := e.req("GET", "/api/admin/system/status?date=invalid", "", c); w.Code != http.StatusBadRequest {
+		t.Fatalf("tanggal invalid: %d, want 400", w.Code)
+	}
+
+	w := e.req("GET", "/api/admin/system/status?date=2026-12-01", "", c)
+	if w.Code != http.StatusOK {
+		t.Fatalf("admin system status: %d %s", w.Code, w.Body)
+	}
+	var out struct {
+		Mode     string                  `json:"mode"`
+		Database model.SystemDBStats     `json:"database"`
+		Stats    model.SystemDailyStats  `json:"stats"`
+		Calendar []model.CountRow        `json:"calendar"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatalf("decode system status: %v", err)
+	}
+	if out.Mode != "business" || out.Database.Messages != 42 || out.Stats.Date != "2026-12-01" || len(out.Calendar) != 1 {
+		t.Fatalf("isi system status tidak sesuai: %+v", out)
 	}
 }

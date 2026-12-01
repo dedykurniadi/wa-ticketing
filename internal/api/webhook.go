@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"wa-ticketing/internal/gateway"
@@ -34,6 +35,17 @@ type WebhookHandler struct {
 	OnChatRead func(chatID int64)            // dipanggil saat chat ditandai terbaca dari perangkat (chats.update); boleh nil
 	OnSync     func(event string)            // dipanggil untuk event grup/kontak yang berubah; boleh nil
 	Log        *slog.Logger
+
+	mu        sync.Mutex
+	lastAt    time.Time
+	lastEvent string
+}
+
+// LastEvent mengembalikan waktu dan nama event webhook valid terakhir yang diterima.
+func (h *WebhookHandler) LastEvent() (time.Time, string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.lastAt, h.lastEvent
 }
 
 func (h *WebhookHandler) log() *slog.Logger {
@@ -82,6 +94,11 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeResult(w, 0, 0)
 		return
 	}
+
+	h.mu.Lock()
+	h.lastAt = time.Now()
+	h.lastEvent = ev.Name
+	h.mu.Unlock()
 
 	if h.OnSync != nil && isSyncEvent(ev.Name) {
 		h.OnSync(ev.Name)
