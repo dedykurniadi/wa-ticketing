@@ -1537,7 +1537,7 @@ async function syncWAReadState() {
   } catch { /* abaikan */ }
 }
 
-async function loadMessages() {
+async function loadMessages(scrollTopOnFilter = false) {
   const chat = state.cur;
   if (!chat) return;
   const roID = state.roTicket ? state.roTicket.id : 0;
@@ -1552,7 +1552,8 @@ async function loadMessages() {
     state.hasNewer = false;
     state.ctxMore = !state.roTicket;
     state.newMsgs = 0;
-    renderMessages({ stick: true });
+    const toTop = scrollTopOnFilter && filterActive();
+    renderMessages({ stick: !toTop, scrollTop: toTop });
   } catch (err) { toast(err.message); }
 }
 
@@ -2242,7 +2243,7 @@ function isFirst(i) {
   return p.from_me !== m.from_me || (p.sender_jid || '') !== (m.sender_jid || '') || (p.agent_name || '') !== (m.agent_name || '');
 }
 
-function renderMessages({ stick = false, keepScroll = false } = {}) {
+function renderMessages({ stick = false, keepScroll = false, scrollTop = false } = {}) {
   const box = $('#messages');
   const prevHeight = box.scrollHeight, prevTop = box.scrollTop;
   const nodes = [];
@@ -2265,7 +2266,8 @@ function renderMessages({ stick = false, keepScroll = false } = {}) {
   if (stick) {
     scrollToBottom();
   } else {
-    if (keepScroll) box.scrollTop = prevTop + (box.scrollHeight - prevHeight);
+    if (scrollTop) box.scrollTop = 0;
+    else if (keepScroll) box.scrollTop = prevTop + (box.scrollHeight - prevHeight);
     syncBottomPin(box);
   }
 }
