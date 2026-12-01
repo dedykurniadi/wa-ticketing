@@ -1824,11 +1824,13 @@ function bubbleMeta(items, first) {
   const m0 = items[0];
   const last = items[items.length - 1];
   const group = state.cur && state.cur.type === 'group';
+  // from_me tanpa agen = dikirim dari aplikasi WhatsApp (HP/perangkat tertaut), bukan lewat WATI.
+  const viaApp = m0.from_me && !m0.agent_name;
   const who = m0.from_me
-    ? (m0.agent_name || null)
+    ? (m0.agent_name || 'via App WA')
     : (group ? (m0.sender_name || (m0.sender_jid ? '+' + jidNumber(m0.sender_jid) : 'Anggota')) : null);
   const whoEl = who && (first || m0.from_me)
-    ? el('div', { class: 'who' + (m0.from_me ? ' agent' : '') }, who) : null;
+    ? el('div', { class: 'who' + (m0.from_me ? (viaApp ? ' via-app' : ' agent') : '') }, who) : null;
   if (whoEl && !m0.from_me) whoEl.style.color = nameColor(m0.sender_jid || who);
 
   const activeTk = state.roTicket || state.tk;
