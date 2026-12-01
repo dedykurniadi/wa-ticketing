@@ -131,7 +131,12 @@ func run(log *slog.Logger) error {
 		OnDone:     func() { hub.Publish(realtime.Event{Type: "chats"}) },
 		OnChatRead: func(chatID int64) { hub.Publish(realtime.Event{Type: "chats", ChatID: chatID}) },
 		Active:     func() bool { return hub.Subscribers() > 0 },
-		Log:        log,
+		// Jangan membebani server WA: sinkron penuh dari webhook maksimal tiap 30 menit,
+		// sinkron pertama setelah start ditunda, panggilan per-grup diberi jeda.
+		MinInterval: 30 * time.Minute,
+		StartDelay:  2 * time.Minute,
+		GroupPause:  500 * time.Millisecond,
+		Log:         log,
 	}
 	go syncer.Loop(ctx, 6*time.Hour)
 	// HP WA = sumber kebenaran status baca. Evolution tidak mengirim webhook saat grup dibaca di HP,
@@ -177,8 +182,15 @@ func run(log *slog.Logger) error {
 		OnChatRead: func(chatID int64) {
 			hub.Publish(realtime.Event{Type: "chats", ChatID: chatID})
 		},
-		OnSync: func(string) { syncer.Trigger() },
-		Log:    log,
+		OnSync: func(event string) {
+			// contacts.* muncul hampir tiap pesan (update foto profil); tidak perlu sinkron penuh.
+			// Kontak/foto tetap diperbarui oleh sinkron berkala.
+			if strings.HasPrefix(event, "contacts.") {
+				return
+			}
+			syncer.Trigger()
+		},
+		Log: log,
 	}
 	mux.Handle("POST /webhook/evolution", webhookHandler)
 	mux.Handle("POST /webhook/evolution/", webhookHandler)
