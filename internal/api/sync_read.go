@@ -84,6 +84,12 @@ func (s *Syncer) readMarkHandled(jid, waMessageID string) {
 	s.readSeen[jid] = waMessageID
 }
 
+func (s *Syncer) resetReadSeen() {
+	s.readMu.Lock()
+	s.readSeen = nil
+	s.readMu.Unlock()
+}
+
 // TriggerReadSync menjalankan satu putaran SyncReadStatus di latar belakang, dibatasi jarak minimum
 // readSyncMinGap dan satu putaran sekaligus. Dipanggil saat agen memuat daftar chat.
 func (s *Syncer) TriggerReadSync() {

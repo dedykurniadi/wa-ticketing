@@ -329,6 +329,11 @@ func (s *Syncer) runOnce() {
 	s.status = st
 	s.mu.Unlock()
 
+	if msgsN > 0 {
+		s.resetReadSeen()
+		s.SyncReadStatus(ctx)
+	}
+
 	if s.OnDone != nil {
 		s.OnDone()
 	}

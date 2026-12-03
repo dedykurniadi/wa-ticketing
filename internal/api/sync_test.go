@@ -286,3 +286,64 @@ func TestSyncerTriggerRespectsMinInterval(t *testing.T) {
 		t.Fatalf("Trigger tertunda harus jalan setelah MinInterval, panggilan=%d", n)
 	}
 }
+
+type readAfterCatchUpStore struct {
+	syncStoreFake
+	hasMsg  bool
+	updated int
+}
+
+func (r *readAfterCatchUpStore) SaveMessage(_ context.Context, m gateway.Message) (model.SavedMessage, error) {
+	r.hasMsg = true
+	return model.SavedMessage{ID: 101, ChatID: 7, Inserted: true}, nil
+}
+
+func (r *readAfterCatchUpStore) UpdateMessageStatus(_ context.Context, chatJID, waID string, status int) (int64, int64, bool, error) {
+	if !r.hasMsg {
+		return 0, 0, false, nil
+	}
+	r.updated++
+	return 7, 101, true, nil
+}
+
+type readAfterCatchUpGW struct {
+	syncGW
+}
+
+func (g *readAfterCatchUpGW) FetchChats(context.Context) ([]gateway.ChatSummaryInfo, error) {
+	return []gateway.ChatSummaryInfo{{
+		JID:           "120363001@g.us",
+		LastMessageID: "WAM1",
+		LastFromMe:    false,
+		LastStatus:    3,
+	}}, nil
+}
+
+func (g *readAfterCatchUpGW) FetchMessages(context.Context, time.Time, int) ([]gateway.Message, error) {
+	return []gateway.Message{{
+		ChatJID:     "120363001@g.us",
+		ChatType:    gateway.ChatGroup,
+		WAMessageID: "WAM1",
+		Type:        "text",
+		Body:        "pesan saat offline",
+	}}, nil
+}
+
+func TestSyncReadStatusAfterCatchUp(t *testing.T) {
+	gw := &readAfterCatchUpGW{}
+	st := &readAfterCatchUpStore{}
+	s := &Syncer{Gateway: gw, Store: st}
+
+	// Simulasikan SyncReadStatus jalan lebih dulu sebelum pesan offline masuk DB
+	s.SyncReadStatus(context.Background())
+	if st.updated != 0 {
+		t.Fatalf("sebelum catch-up tidak boleh ada update, got %d", st.updated)
+	}
+
+	// Catch-up penuh memasukkan pesan offline, lalu resetReadSeen + SyncReadStatus harus jalan
+	s.Start()
+	waitIdle(t, s)
+	if st.updated != 1 {
+		t.Fatalf("setelah catch-up status baca harus tersinkron, got updated=%d", st.updated)
+	}
+}
